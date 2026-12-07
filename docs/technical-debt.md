@@ -153,7 +153,7 @@ A code review of the sync server, the core sync logic, the iOS bridge and both s
 | R9 | `requires_snapshot` is always false; the operation log is never compacted | Resolved | The server keeps the last `MLOCRAFT_OPERATIONS_KEPT` (10,000) operations; older cursors get `requires_snapshot` |
 | R10 | One server-wide push lock | Resolved | One lock per workspace |
 
-The iOS parts of R1 and R6 compile and their XCTests were written, but they were not run: the simulator runtime on the development machine needed Xcode's first-launch install. The R8 Docker image was not rebuilt.
+The iOS unit tests passed on the iPhone 17 simulator (iOS 27.0) after R1–R10: 36 passed and 2 skipped out of 38. The R1 sync test needs the Keychain, so it skips in an unsigned build. It passed in a build signed for local runs (`CODE_SIGN_IDENTITY=-`). The other skipped test needs notification permission on the simulator. The R8 Docker image was not rebuilt.
 
 **R4: applied operation IDs.** The set makes applying a pulled operation idempotent. An ID is needed only while its operation can still arrive in a pull. A pull that reaches the server's latest cursor passes every operation this device had acknowledged, because each was committed before that pull started. After such a pull, `Workspace::forget_pulled_operation_ids` keeps only the IDs of queued operations, which a lost push reply can leave on the server. Desktop calls it after every sync. iOS passes `pull_complete` with the last page to `mlocraft_apply_remote_operations`, and that change to the C function needs the matching `Bridge.h`. The server finds duplicate pushes in its operation log, so stored snapshots keep no IDs. Files and snapshots written by earlier versions shrink at their next complete pull or push.
 
