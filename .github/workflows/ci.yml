@@ -67,3 +67,28 @@ jobs:
           name: mlocraft-cli-${{ matrix.os }}
           path: target/release/mlocraft-cli.exe
           if-no-files-found: error
+
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: mlocraft
+          POSTGRES_PASSWORD: mlocraft
+          POSTGRES_DB: mlocraft_sync
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U mlocraft -d mlocraft_sync"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      MLOCRAFT_TEST_POSTGRES_URL: postgres://mlocraft:mlocraft@localhost:5432/mlocraft_sync
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install pinned Rust toolchain
+        run: rustup toolchain install 1.99.0 --profile minimal
+      - name: Sync API tests on PostgreSQL
+        run: cargo +1.99.0 test -p mlocraft-server --test sync_api_tests --locked

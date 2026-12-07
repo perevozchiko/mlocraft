@@ -13,7 +13,7 @@ Original severity describes potential impact. Current priority and implementatio
 | Stable ID | Finding | Original severity | Current priority | Status | Implementation trigger |
 | --- | --- | --- | --- | --- | --- |
 | [H1](#h1-ios-bootstrap-synchronization-race) | iOS bootstrap synchronization race | High | Deferred | Deferred | Before synchronization is enabled for real multi-device use |
-| [H2](#h2-postgresql-initialization) | PostgreSQL initialization | High | Deferred | Deferred | Before PostgreSQL is used or considered operational |
+| [H2](#h2-postgresql-initialization) | PostgreSQL initialization | High | High | Resolved | Fixed via `sqlx::raw_sql` for the schema batch; covered by the PostgreSQL CI job |
 | [M1](#m1-nullable-fields-cannot-be-cleared) | Nullable fields cannot be cleared | Medium | Medium | Resolved | Fixed via `deserialize_nullable_option` for `reminder_at`, `effort_points`, `recurrence`, `review_date`, `review_interval_days` |
 | [M2](#m2-cli-mutations-bypass-synchronization) | CLI mutations bypass synchronization | Medium | Deferred | Deferred | Before CLI changes are expected to synchronize across devices |
 | [L1](#l1-desktop-shared-state-coupling) | Desktop shared-state coupling | Low | Low | Deferred | Related feature work demonstrates a concrete benefit from a narrower interface |
@@ -51,10 +51,11 @@ The [original independent audit report](/private/tmp/mlocraft-independent-audit/
 ## H2: PostgreSQL initialization
 
 - **Original severity:** High.
-- **Current development priority:** Deferred.
-- **Status:** Deferred.
+- **Current development priority:** High; completed.
+- **Status:** Resolved.
 - **Affected components:** Server PostgreSQL storage and schema initialization; [crates/mlocraft-server/src/storage/postgres.rs](../crates/mlocraft-server/src/storage/postgres.rs), audit-time lines 19–71.
-- **Classification:** Statically established inherited defect; not runtime-verified. See audit finding H2.
+- **Classification:** Inherited defect, confirmed at runtime on 2026-12-07. See audit finding H2.
+- **Resolution:** On 2026-12-07 the server was started against PostgreSQL 16 and failed with `cannot insert multiple commands into a prepared statement` (SQLSTATE 42601). `init_tables` now sends the unchanged schema batch with `sqlx::raw_sql`, a simple query. The sync API tests run against PostgreSQL when `MLOCRAFT_TEST_POSTGRES_URL` is set, each in its own schema; the `postgres` CI job runs them on every push. `test_postgres_schema_init_is_repeatable_and_keeps_data` covers a restart against an existing, populated schema. All five tests fail without the fix and pass with it.
 
 **Problem and potential impact:** Schema initialization passes multiple table and index statements through one prepared `sqlx::query(...).execute(...)` call. PostgreSQL's extended query protocol does not support multiple statements in a prepared Parse message. Initialization can fail before the PostgreSQL-backed server starts, even when tables already exist. Passing SQLite tests do not establish PostgreSQL compatibility.
 
@@ -83,7 +84,7 @@ The [original independent audit report](/private/tmp/mlocraft-independent-audit/
 
 **Original audit evidence:** A compiled C ABI probe set a reminder, effort of 5, daily recurrence, and time required of 30, then sent `null` for all four. Reminder, effort, and recurrence remained unchanged; time required cleared correctly through the existing `deserialize_nullable_option` mechanism. The same DTO and update behavior existed before refactoring.
 
-**Resolution scope:** Fixed while reviewing and stabilizing the iOS editor on 2026-10-23. H1, H2 and M2 remain deferred.
+**Resolution scope:** Fixed while reviewing and stabilizing the iOS editor on 2026-10-23. H1 and M2 remain deferred; H2 was resolved on 2026-12-07.
 
 **Implemented behavior:** Omitted fields preserve values, explicit `null` clears them, and supplied values replace them without changing unrelated metadata.
 

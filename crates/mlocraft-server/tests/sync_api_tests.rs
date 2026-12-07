@@ -4,15 +4,70 @@ use axum::{
 };
 use http_body_util::BodyExt;
 use mlocraft_core::{OperationRecord, TaskKind, Workspace, WorkspaceCommand};
-use mlocraft_server::{create_app, storage::SqliteStorage};
+use mlocraft_server::{
+    create_app,
+    storage::{DynStorage, PostgresStorage, SqliteStorage},
+};
 use serde_json::Value;
+use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
 use std::sync::Arc;
 use tower::ServiceExt;
 use uuid::Uuid;
 
+const POSTGRES_URL_VAR: &str = "MLOCRAFT_TEST_POSTGRES_URL";
+
+/// In-memory SQLite by default. Set `MLOCRAFT_TEST_POSTGRES_URL` to run the
+/// same API tests against PostgreSQL.
+async fn test_storage() -> DynStorage {
+    match std::env::var(POSTGRES_URL_VAR) {
+        Ok(url) => Arc::new(
+            PostgresStorage::new(postgres_test_pool(&url).await)
+                .await
+                .unwrap(),
+        ),
+        Err(_) => Arc::new(SqliteStorage::connect_memory().await.unwrap()),
+    }
+}
+
+/// A pool bound to a fresh schema, so PostgreSQL tests can run in parallel
+/// without seeing each other's tables.
+async fn postgres_test_pool(url: &str) -> PgPool {
+    let schema = format!("test_{}", Uuid::new_v4().simple());
+    let admin = PgPool::connect(url).await.unwrap();
+    sqlx::raw_sql(&format!("CREATE SCHEMA {schema}"))
+        .execute(&admin)
+        .await
+        .unwrap();
+    admin.close().await;
+    let options = url
+        .parse::<PgConnectOptions>()
+        .unwrap()
+        .options([("search_path", schema.as_str())]);
+    PgPoolOptions::new()
+        .max_connections(4)
+        .connect_with(options)
+        .await
+        .unwrap()
+}
+
+async fn post_json(app: &axum::Router, uri: &str, body: Value) -> (StatusCode, Value) {
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri(uri)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(serde_json::to_vec(&body).unwrap()))
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    let status = resp.status();
+    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
 async fn setup_test_app() -> (axum::Router, String, Uuid) {
-    let storage = Arc::new(SqliteStorage::connect_memory().await.unwrap());
-    let app = create_app(storage);
+    let app = create_app(test_storage().await);
 
     // Register a test user
     let register_payload = serde_json::json!({
@@ -40,8 +95,7 @@ async fn setup_test_app() -> (axum::Router, String, Uuid) {
 
 #[tokio::test]
 async fn test_health_check() {
-    let storage = Arc::new(SqliteStorage::connect_memory().await.unwrap());
-    let app = create_app(storage);
+    let app = create_app(test_storage().await);
 
     let req = Request::builder()
         .method(Method::GET)
@@ -425,4 +479,29 @@ async fn test_two_device_sync_push_pull_and_snapshot_convergence() {
         snap_ws.task_by_uuid(task1_uuid).unwrap().notes,
         "Note added by Device B"
     );
+}
+
+/// Starting the server initialises the schema every time; a restart against
+/// an existing PostgreSQL schema must succeed and keep the stored data.
+#[tokio::test]
+async fn test_postgres_schema_init_is_repeatable_and_keeps_data() {
+    let Ok(url) = std::env::var(POSTGRES_URL_VAR) else {
+        eprintln!("skipped: set {POSTGRES_URL_VAR} to run against PostgreSQL");
+        return;
+    };
+    let pool = postgres_test_pool(&url).await;
+    let credentials = serde_json::json!({
+        "username": format!("user_{}", Uuid::new_v4()),
+        "password": "secret_password_123"
+    });
+
+    let first = create_app(Arc::new(PostgresStorage::new(pool.clone()).await.unwrap()));
+    let (status, _) = post_json(&first, "/api/v1/auth/register", credentials.clone()).await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    // Simulated restart: initialise again on the same, already populated schema.
+    let restarted = create_app(Arc::new(PostgresStorage::new(pool).await.unwrap()));
+    let (status, body) = post_json(&restarted, "/api/v1/auth/login", credentials).await;
+    assert_eq!(status, StatusCode::OK, "login after restart failed: {body}");
+    assert!(body["token"].as_str().is_some_and(|t| !t.is_empty()));
 }

@@ -17,7 +17,9 @@ impl PostgresStorage {
     }
 
     async fn init_tables(&self) -> Result<(), StorageError> {
-        sqlx::query(
+        // `raw_sql` sends the batch as a simple query: PostgreSQL rejects
+        // several commands in one prepared statement, which `sqlx::query` uses.
+        sqlx::raw_sql(
             r#"
             CREATE TABLE IF NOT EXISTS accounts (
                 id TEXT PRIMARY KEY,
