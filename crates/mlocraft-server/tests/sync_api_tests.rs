@@ -968,3 +968,72 @@ async fn test_damaged_stored_values_are_errors_not_defaults() {
         StatusCode::INTERNAL_SERVER_ERROR
     );
 }
+
+#[tokio::test]
+async fn test_concurrent_pushes_to_one_workspace_get_distinct_cursors() {
+    let app = create_app(test_storage().await);
+    let (_, auth) = post_json(&app, "/api/v1/auth/register", new_credentials()).await;
+    let token = auth["token"].as_str().unwrap().to_owned();
+    let device_id = Uuid::parse_str(auth["device_id"].as_str().unwrap()).unwrap();
+
+    let mut local = Workspace::new();
+    local.set_device_id(device_id);
+    let workspace_id = local.workspace_id();
+    let (status, _) = send_json(
+        &app,
+        "/api/v1/workspaces",
+        &token,
+        serde_json::json!({"name": "Shared", "initial_workspace": local}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let pushes = 8;
+    let mut tasks = tokio::task::JoinSet::new();
+    for n in 0..pushes {
+        let op = local
+            .apply_command(WorkspaceCommand::CreateTask {
+                task_uuid: Uuid::new_v4(),
+                parent_uuid: None,
+                kind: TaskKind::Task,
+                title: format!("Concurrent {n}"),
+                initial_dates: None,
+                contexts: vec![],
+                flag_uuid: None,
+            })
+            .unwrap();
+        let app = app.clone();
+        let token = token.clone();
+        tasks.spawn(async move {
+            send_json(
+                &app,
+                &format!("/api/v1/workspaces/{workspace_id}/push"),
+                &token,
+                serde_json::json!({"device_id": device_id, "base_cursor": 0, "operations": [op]}),
+            )
+            .await
+        });
+    }
+    let mut cursors = Vec::new();
+    while let Some(result) = tasks.join_next().await {
+        let (status, body) = result.unwrap();
+        assert_eq!(status, StatusCode::OK, "{body}");
+        cursors.push(body["server_cursor"].as_u64().unwrap());
+    }
+    cursors.sort();
+    assert_eq!(cursors, (1..=pushes).collect::<Vec<u64>>());
+
+    let req = Request::builder()
+        .uri(format!("/api/v1/workspaces/{workspace_id}/snapshot"))
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .body(Body::empty())
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    let snapshot: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(snapshot["server_cursor"], serde_json::json!(pushes));
+    assert_eq!(
+        snapshot["workspace"]["tasks"].as_object().unwrap().len(),
+        pushes as usize
+    );
+}

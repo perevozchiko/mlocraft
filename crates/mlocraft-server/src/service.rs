@@ -5,6 +5,8 @@ use crate::models::{
 use crate::storage::{DynStorage, StorageError};
 use chrono::Utc;
 use mlocraft_core::Workspace;
+use std::collections::HashMap;
+use std::sync::Arc;
 use thiserror::Error;
 use tokio::sync::Mutex;
 use uuid::Uuid;
@@ -27,15 +29,26 @@ pub enum ServiceError {
 
 pub struct SyncService {
     storage: DynStorage,
-    push_lock: Mutex<()>,
+    /// One lock per workspace: pushes to a workspace read its latest snapshot
+    /// and write the next one, so they must not interleave. Pushes to other
+    /// workspaces do not wait for them.
+    push_locks: std::sync::Mutex<HashMap<Uuid, Arc<Mutex<()>>>>,
 }
 
 impl SyncService {
     pub fn new(storage: DynStorage) -> Self {
         Self {
             storage,
-            push_lock: Mutex::new(()),
+            push_locks: std::sync::Mutex::new(HashMap::new()),
         }
+    }
+
+    fn push_lock(&self, workspace_id: Uuid) -> Arc<Mutex<()>> {
+        let mut locks = self
+            .push_locks
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        locks.entry(workspace_id).or_default().clone()
     }
 
     pub async fn create_workspace(
@@ -132,7 +145,8 @@ impl SyncService {
         workspace_id: Uuid,
         req: PushRequest,
     ) -> Result<PushResponse, ServiceError> {
-        let _guard = self.push_lock.lock().await;
+        let lock = self.push_lock(workspace_id);
+        let _guard = lock.lock().await;
         let ws_record = self
             .storage
             .find_workspace(workspace_id)
