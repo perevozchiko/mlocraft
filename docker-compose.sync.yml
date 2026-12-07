@@ -9,6 +9,7 @@ services:
       - "127.0.0.1:8080:8080"
     environment:
       - PORT=8080
+      - MLOCRAFT_REGISTRATION=${MLOCRAFT_REGISTRATION:-first-account}
       - DATABASE_URL=postgres://mlocraft:${MLOCRAFT_DB_PASSWORD:?Set MLOCRAFT_DB_PASSWORD}@postgres:5432/mlocraft_sync
       - RUST_LOG=mlocraft_server=info,tower_http=info
     depends_on:

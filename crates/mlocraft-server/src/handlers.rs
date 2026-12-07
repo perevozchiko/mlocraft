@@ -1,6 +1,7 @@
 use crate::auth::{
     generate_token, hash_password, hash_token, verify_password, AuthenticatedDevice,
 };
+use crate::config::{RegistrationPolicy, ServerConfig};
 use crate::models::{
     Account, AuthResponse, CreateWorkspaceRequest, Device, DeviceDto, ErrorResponse, LoginRequest,
     PairDeviceRequest, PairDeviceResponse, PullQuery, PushRequest, RegisterRequest,
@@ -21,6 +22,10 @@ use uuid::Uuid;
 pub struct AppState {
     pub storage: DynStorage,
     pub sync_service: Arc<SyncService>,
+    pub config: Arc<ServerConfig>,
+    /// Serialises the registration policy check with account creation, so
+    /// two concurrent requests cannot both become the first account.
+    pub registration_lock: Arc<tokio::sync::Mutex<()>>,
 }
 
 pub async fn health_check() -> impl IntoResponse {
@@ -41,6 +46,31 @@ pub async fn register(
             StatusCode::BAD_REQUEST,
             Json(ErrorResponse {
                 error: "Username and password cannot be empty".into(),
+            }),
+        ));
+    }
+
+    let _registration = state.registration_lock.lock().await;
+    let registration_allowed = match state.config.registration {
+        RegistrationPolicy::Open => true,
+        RegistrationPolicy::Closed => false,
+        RegistrationPolicy::FirstAccountOnly => {
+            let accounts = state.storage.count_accounts().await.map_err(|e| {
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(ErrorResponse {
+                        error: e.to_string(),
+                    }),
+                )
+            })?;
+            accounts == 0
+        }
+    };
+    if !registration_allowed {
+        return Err((
+            StatusCode::FORBIDDEN,
+            Json(ErrorResponse {
+                error: "Registration is closed on this server".into(),
             }),
         ));
     }

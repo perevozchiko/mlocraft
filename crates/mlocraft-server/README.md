@@ -49,9 +49,25 @@
 # Запуск тестов (использует in-memory SQLite, не требует запущенного PostgreSQL)
 cargo test -p mlocraft-server
 
+# Те же API-тесты на PostgreSQL (каждый тест создаёт свою схему)
+MLOCRAFT_TEST_POSTGRES_URL="postgres://user:pass@localhost:5432/db" \
+  cargo test -p mlocraft-server --test sync_api_tests
+
 # Локальный запуск сервера с локальной SQLite БД
 DATABASE_URL="sqlite://mlocraft_sync.db?mode=rwc" PORT=8080 cargo run -p mlocraft-server
 ```
+
+---
+
+## Настройки
+
+| Переменная | По умолчанию | Назначение |
+| :--- | :--- | :--- |
+| `DATABASE_URL` | `sqlite://mlocraft_sync.db?mode=rwc` | SQLite или PostgreSQL (`postgres://...`) |
+| `PORT` | `8080` | Порт HTTP-сервера |
+| `MLOCRAFT_REGISTRATION` | `first-account` | Кто может зарегистрироваться: `first-account` — только пока на сервере нет ни одного аккаунта (владелец создаёт свой, после этого регистрация закрыта); `open` — любой; `closed` — никто |
+
+Неверное значение `MLOCRAFT_REGISTRATION` останавливает запуск, чтобы опечатка не открыла регистрацию.
 
 ---
 

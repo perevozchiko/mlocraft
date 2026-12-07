@@ -1,4 +1,5 @@
 pub mod auth;
+pub mod config;
 pub mod handlers;
 pub mod models;
 pub mod service;
@@ -10,6 +11,7 @@ use axum::{
     routing::{delete, get, post},
     Router,
 };
+use config::ServerConfig;
 use handlers::AppState;
 use service::SyncService;
 use std::sync::Arc;
@@ -24,11 +26,18 @@ impl FromRef<AppState> for AuthContext {
     }
 }
 
+/// Builds the router with the default [`ServerConfig`].
 pub fn create_app(storage: DynStorage) -> Router {
+    create_app_with_config(storage, ServerConfig::default())
+}
+
+pub fn create_app_with_config(storage: DynStorage, config: ServerConfig) -> Router {
     let sync_service = Arc::new(SyncService::new(storage.clone()));
     let state = AppState {
         storage,
         sync_service,
+        config: Arc::new(config),
+        registration_lock: Arc::new(tokio::sync::Mutex::new(())),
     };
 
     Router::new()

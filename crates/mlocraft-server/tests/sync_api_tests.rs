@@ -5,7 +5,8 @@ use axum::{
 use http_body_util::BodyExt;
 use mlocraft_core::{OperationRecord, TaskKind, Workspace, WorkspaceCommand};
 use mlocraft_server::{
-    create_app,
+    config::{RegistrationPolicy, ServerConfig},
+    create_app, create_app_with_config,
     storage::{DynStorage, PostgresStorage, SqliteStorage},
 };
 use serde_json::Value;
@@ -504,4 +505,68 @@ async fn test_postgres_schema_init_is_repeatable_and_keeps_data() {
     let (status, body) = post_json(&restarted, "/api/v1/auth/login", credentials).await;
     assert_eq!(status, StatusCode::OK, "login after restart failed: {body}");
     assert!(body["token"].as_str().is_some_and(|t| !t.is_empty()));
+}
+
+fn new_credentials() -> Value {
+    serde_json::json!({
+        "username": format!("user_{}", Uuid::new_v4()),
+        "password": "secret_password_123"
+    })
+}
+
+async fn app_with_registration(policy: RegistrationPolicy) -> axum::Router {
+    let config = ServerConfig {
+        registration: policy,
+    };
+    create_app_with_config(test_storage().await, config)
+}
+
+#[tokio::test]
+async fn test_registration_first_account_only_by_default() {
+    let app = create_app(test_storage().await);
+    let (status, _) = post_json(&app, "/api/v1/auth/register", new_credentials()).await;
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "the owner creates the first account"
+    );
+
+    let (status, body) = post_json(&app, "/api/v1/auth/register", new_credentials()).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "second account: {body}");
+}
+
+#[tokio::test]
+async fn test_registration_open_and_closed_policies() {
+    let open = app_with_registration(RegistrationPolicy::Open).await;
+    for _ in 0..2 {
+        let (status, _) = post_json(&open, "/api/v1/auth/register", new_credentials()).await;
+        assert_eq!(status, StatusCode::CREATED);
+    }
+
+    let closed = app_with_registration(RegistrationPolicy::Closed).await;
+    let (status, _) = post_json(&closed, "/api/v1/auth/register", new_credentials()).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn test_concurrent_first_registrations_create_one_account() {
+    let app = create_app(test_storage().await);
+    // Collect first: spawning lazily inside the loop would run them one by one.
+    let attempts: Vec<_> = (0..8)
+        .map(|_| {
+            let app = app.clone();
+            tokio::spawn(async move {
+                post_json(&app, "/api/v1/auth/register", new_credentials())
+                    .await
+                    .0
+            })
+        })
+        .collect();
+    let mut created = 0;
+    for attempt in attempts {
+        if attempt.await.unwrap() == StatusCode::CREATED {
+            created += 1;
+        }
+    }
+    assert_eq!(created, 1);
 }

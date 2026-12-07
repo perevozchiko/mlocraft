@@ -1,4 +1,4 @@
-use mlocraft_server::{create_app, storage::init_storage};
+use mlocraft_server::{config::ServerConfig, create_app_with_config, storage::init_storage};
 use std::net::SocketAddr;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
@@ -18,8 +18,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .unwrap_or_else(|_| "sqlite://mlocraft_sync.db?mode=rwc".into());
     tracing::info!("Connecting to database");
 
+    let config = ServerConfig::from_env()?;
+    tracing::info!(registration = ?config.registration, "Server configuration");
+
     let storage = init_storage(&db_url).await?;
-    let app = create_app(storage);
+    let app = create_app_with_config(storage, config);
 
     let port: u16 = std::env::var("PORT")
         .ok()

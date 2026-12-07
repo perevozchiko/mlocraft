@@ -23,6 +23,7 @@ pub trait Storage: Send + Sync + 'static {
         username: &str,
     ) -> Result<Option<Account>, StorageError>;
     async fn find_account_by_id(&self, id: Uuid) -> Result<Option<Account>, StorageError>;
+    async fn count_accounts(&self) -> Result<u64, StorageError>;
 
     async fn create_device(&self, device: &Device) -> Result<(), StorageError>;
     async fn find_device(&self, id: Uuid) -> Result<Option<Device>, StorageError>;

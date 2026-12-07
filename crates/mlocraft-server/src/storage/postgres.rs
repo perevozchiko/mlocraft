@@ -121,6 +121,13 @@ impl Storage for PostgresStorage {
         }
     }
 
+    async fn count_accounts(&self) -> Result<u64, StorageError> {
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM accounts")
+            .fetch_one(&self.pool)
+            .await?;
+        Ok(u64::try_from(count).unwrap_or(0))
+    }
+
     async fn find_account_by_id(&self, id: Uuid) -> Result<Option<Account>, StorageError> {
         let row = sqlx::query(
             "SELECT id, username, password_hash, created_at FROM accounts WHERE id = $1",
