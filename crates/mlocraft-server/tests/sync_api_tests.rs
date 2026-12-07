@@ -692,3 +692,51 @@ async fn test_idle_device_tokens_expire() {
         StatusCode::UNAUTHORIZED
     );
 }
+
+#[tokio::test]
+async fn test_other_accounts_workspace_looks_missing() {
+    let app = app_with_registration(RegistrationPolicy::Open).await;
+    let (_, owner) = post_json(&app, "/api/v1/auth/register", new_credentials()).await;
+    let (_, stranger) = post_json(&app, "/api/v1/auth/register", new_credentials()).await;
+    let owner_token = owner["token"].as_str().unwrap();
+    let stranger_token = stranger["token"].as_str().unwrap();
+
+    let workspace = Workspace::new();
+    let workspace_id = workspace.workspace_id;
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri("/api/v1/workspaces")
+        .header(header::AUTHORIZATION, format!("Bearer {owner_token}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            serde_json::to_vec(&serde_json::json!({
+                "name": "Private",
+                "initial_workspace": workspace
+            }))
+            .unwrap(),
+        ))
+        .unwrap();
+    assert_eq!(
+        app.clone().oneshot(req).await.unwrap().status(),
+        StatusCode::CREATED
+    );
+
+    let snapshot = format!("/api/v1/workspaces/{workspace_id}/snapshot");
+    let pull = format!("/api/v1/workspaces/{workspace_id}/pull?cursor=0");
+    assert_eq!(
+        get_with_token(&app, &snapshot, owner_token).await,
+        StatusCode::OK
+    );
+    for uri in [&snapshot, &pull] {
+        assert_eq!(
+            get_with_token(&app, uri, stranger_token).await,
+            StatusCode::NOT_FOUND,
+            "{uri}"
+        );
+    }
+    let missing = format!("/api/v1/workspaces/{}/snapshot", Uuid::new_v4());
+    assert_eq!(
+        get_with_token(&app, &missing, owner_token).await,
+        StatusCode::NOT_FOUND
+    );
+}

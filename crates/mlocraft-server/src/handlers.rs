@@ -4,7 +4,7 @@ use crate::models::{
     Account, AuthResponse, CreateWorkspaceRequest, Device, DeviceDto, ErrorResponse, LoginRequest,
     PairDeviceRequest, PairDeviceResponse, PullQuery, PushRequest, RegisterRequest,
 };
-use crate::service::SyncService;
+use crate::service::{ServiceError, SyncService};
 use crate::storage::DynStorage;
 use crate::throttle::LoginThrottle;
 use axum::{
@@ -56,14 +56,11 @@ pub async fn register(
         RegistrationPolicy::Open => true,
         RegistrationPolicy::Closed => false,
         RegistrationPolicy::FirstAccountOnly => {
-            let accounts = state.storage.count_accounts().await.map_err(|e| {
-                (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    Json(ErrorResponse {
-                        error: e.to_string(),
-                    }),
-                )
-            })?;
+            let accounts = state
+                .storage
+                .count_accounts()
+                .await
+                .map_err(internal_error)?;
             accounts == 0
         }
     };
@@ -96,14 +93,11 @@ pub async fn register(
         created_at: Utc::now(),
     };
 
-    state.storage.create_account(&account).await.map_err(|e| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(ErrorResponse {
-                error: e.to_string(),
-            }),
-        )
-    })?;
+    state
+        .storage
+        .create_account(&account)
+        .await
+        .map_err(internal_error)?;
 
     // Create a default primary device for this login
     let device_id = Uuid::new_v4();
@@ -120,14 +114,11 @@ pub async fn register(
         revoked: false,
     };
 
-    state.storage.create_device(&device).await.map_err(|e| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(ErrorResponse {
-                error: e.to_string(),
-            }),
-        )
-    })?;
+    state
+        .storage
+        .create_device(&device)
+        .await
+        .map_err(internal_error)?;
 
     Ok((
         StatusCode::CREATED,
@@ -140,10 +131,48 @@ pub async fn register(
     ))
 }
 
+type ApiError = (StatusCode, Json<ErrorResponse>);
+
+fn api_error(status: StatusCode, message: impl Into<String>) -> ApiError {
+    (
+        status,
+        Json(ErrorResponse {
+            error: message.into(),
+        }),
+    )
+}
+
+/// Logs the details and answers with a generic 500, so database and
+/// serialization internals are not sent to clients.
+fn internal_error(error: impl std::fmt::Display) -> ApiError {
+    tracing::error!(%error, "request failed");
+    api_error(StatusCode::INTERNAL_SERVER_ERROR, "Internal server error")
+}
+
+fn service_error(error: ServiceError) -> ApiError {
+    match error {
+        // Another account's workspace is reported like a missing one, so
+        // workspace IDs of other accounts cannot be probed.
+        ServiceError::WorkspaceNotFound(_) | ServiceError::Unauthorized(_) => {
+            api_error(StatusCode::NOT_FOUND, "Workspace not found")
+        }
+        ServiceError::BadRequest(message) => api_error(StatusCode::BAD_REQUEST, message),
+        ServiceError::Core(core) => api_error(StatusCode::BAD_REQUEST, core.to_string()),
+        ServiceError::Storage(_) | ServiceError::Serialization(_) => internal_error(error),
+    }
+}
+
 pub enum LoginError {
     Throttled(std::time::Duration),
     InvalidCredentials,
-    Internal(String),
+    Internal,
+}
+
+impl LoginError {
+    fn internal(error: impl std::fmt::Display) -> Self {
+        tracing::error!(%error, "login failed");
+        Self::Internal
+    }
 }
 
 impl IntoResponse for LoginError {
@@ -161,9 +190,11 @@ impl IntoResponse for LoginError {
                 body("Invalid username or password".into()),
             )
                 .into_response(),
-            Self::Internal(error) => {
-                (StatusCode::INTERNAL_SERVER_ERROR, body(error)).into_response()
-            }
+            Self::Internal => (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                body("Internal server error".into()),
+            )
+                .into_response(),
         }
     }
 }
@@ -181,7 +212,7 @@ pub async fn login(
         .storage
         .find_account_by_username(username)
         .await
-        .map_err(|e| LoginError::Internal(e.to_string()))?;
+        .map_err(LoginError::internal)?;
 
     // Unknown usernames take the same path and time as wrong passwords.
     let salt = account
@@ -217,7 +248,7 @@ pub async fn login(
         .storage
         .create_device(&device)
         .await
-        .map_err(|e| LoginError::Internal(e.to_string()))?;
+        .map_err(LoginError::internal)?;
 
     Ok(Json(AuthResponse {
         account_id: account.id,
@@ -236,14 +267,7 @@ pub async fn pair_device(
         .storage
         .find_device(req.device_id)
         .await
-        .map_err(|e| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(ErrorResponse {
-                    error: e.to_string(),
-                }),
-            )
-        })?
+        .map_err(internal_error)?
     {
         if existing.account_id != auth.account_id {
             return Err((
@@ -267,14 +291,11 @@ pub async fn pair_device(
         revoked: false,
     };
 
-    state.storage.create_device(&device).await.map_err(|e| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(ErrorResponse {
-                error: e.to_string(),
-            }),
-        )
-    })?;
+    state
+        .storage
+        .create_device(&device)
+        .await
+        .map_err(internal_error)?;
 
     Ok((
         StatusCode::CREATED,
@@ -294,14 +315,7 @@ pub async fn list_devices(
         .storage
         .list_devices(auth.account_id)
         .await
-        .map_err(|e| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(ErrorResponse {
-                    error: e.to_string(),
-                }),
-            )
-        })?;
+        .map_err(internal_error)?;
 
     let dtos: Vec<DeviceDto> = devices
         .into_iter()
@@ -326,14 +340,7 @@ pub async fn revoke_device(
         .storage
         .find_device(device_id)
         .await
-        .map_err(|e| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(ErrorResponse {
-                    error: e.to_string(),
-                }),
-            )
-        })?
+        .map_err(internal_error)?
         .ok_or_else(|| {
             (
                 StatusCode::NOT_FOUND,
@@ -352,14 +359,11 @@ pub async fn revoke_device(
         ));
     }
 
-    state.storage.revoke_device(device_id).await.map_err(|e| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(ErrorResponse {
-                error: e.to_string(),
-            }),
-        )
-    })?;
+    state
+        .storage
+        .revoke_device(device_id)
+        .await
+        .map_err(internal_error)?;
 
     Ok(StatusCode::NO_CONTENT)
 }
@@ -372,14 +376,7 @@ pub async fn list_workspaces(
         .sync_service
         .list_workspaces(auth.account_id)
         .await
-        .map_err(|e| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(ErrorResponse {
-                    error: e.to_string(),
-                }),
-            )
-        })?;
+        .map_err(service_error)?;
 
     Ok(Json(list))
 }
@@ -393,14 +390,7 @@ pub async fn create_workspace(
         .sync_service
         .create_workspace(auth.account_id, req)
         .await
-        .map_err(|e| {
-            (
-                StatusCode::BAD_REQUEST,
-                Json(ErrorResponse {
-                    error: e.to_string(),
-                }),
-            )
-        })?;
+        .map_err(service_error)?;
 
     Ok((StatusCode::CREATED, Json(ws)))
 }
@@ -414,14 +404,7 @@ pub async fn get_snapshot(
         .sync_service
         .get_snapshot(auth.account_id, workspace_id)
         .await
-        .map_err(|e| {
-            (
-                StatusCode::BAD_REQUEST,
-                Json(ErrorResponse {
-                    error: e.to_string(),
-                }),
-            )
-        })?;
+        .map_err(service_error)?;
 
     Ok(Json(snap))
 }
@@ -449,14 +432,7 @@ pub async fn push_operations(
         .sync_service
         .push(auth.account_id, workspace_id, req)
         .await
-        .map_err(|e| {
-            (
-                StatusCode::BAD_REQUEST,
-                Json(ErrorResponse {
-                    error: e.to_string(),
-                }),
-            )
-        })?;
+        .map_err(service_error)?;
 
     Ok(Json(resp))
 }
@@ -471,14 +447,7 @@ pub async fn pull_operations(
         .sync_service
         .pull(auth.account_id, workspace_id, query)
         .await
-        .map_err(|e| {
-            (
-                StatusCode::BAD_REQUEST,
-                Json(ErrorResponse {
-                    error: e.to_string(),
-                }),
-            )
-        })?;
+        .map_err(service_error)?;
 
     Ok(Json(resp))
 }
