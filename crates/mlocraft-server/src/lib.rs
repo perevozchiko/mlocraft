@@ -23,6 +23,7 @@ impl FromRef<AppState> for AuthContext {
     fn from_ref(state: &AppState) -> Self {
         AuthContext {
             storage: state.storage.clone(),
+            token_idle_timeout: state.config.token_idle_timeout,
         }
     }
 }

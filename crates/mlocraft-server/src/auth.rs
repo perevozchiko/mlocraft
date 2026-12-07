@@ -118,6 +118,8 @@ pub fn hash_token(token: &str) -> String {
 #[derive(Clone)]
 pub struct AuthContext {
     pub storage: DynStorage,
+    /// Tokens of devices idle for longer than this are rejected.
+    pub token_idle_timeout: std::time::Duration,
 }
 
 #[derive(Debug, Clone)]
@@ -184,6 +186,17 @@ where
             return Err(AuthError(
                 StatusCode::UNAUTHORIZED,
                 "Device access has been revoked",
+            ));
+        }
+
+        let idle = chrono::Utc::now().signed_duration_since(device.last_seen_at);
+        if idle
+            .to_std()
+            .is_ok_and(|idle| idle > auth_ctx.token_idle_timeout)
+        {
+            return Err(AuthError(
+                StatusCode::UNAUTHORIZED,
+                "Device token expired after inactivity; sign in again",
             ));
         }
 

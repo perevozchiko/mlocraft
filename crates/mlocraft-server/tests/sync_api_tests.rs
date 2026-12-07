@@ -631,3 +631,64 @@ async fn test_successful_login_resets_failed_attempts() {
     let (status, _) = post_json(&app, "/api/v1/auth/login", credentials).await;
     assert_eq!(status, StatusCode::OK);
 }
+
+/// Stores a device for a fresh account whose last request was `idle_days` ago
+/// and returns its bearer token.
+async fn device_token_idle_for(storage: &DynStorage, idle_days: i64) -> String {
+    use mlocraft_server::{
+        auth::{generate_token, hash_token},
+        models::{Account, Device},
+    };
+    let now = chrono::Utc::now();
+    let account = Account {
+        id: Uuid::new_v4(),
+        username: format!("user_{}", Uuid::new_v4()),
+        password_hash: String::new(),
+        created_at: now,
+    };
+    storage.create_account(&account).await.unwrap();
+    let token = generate_token();
+    let device = Device {
+        id: Uuid::new_v4(),
+        account_id: account.id,
+        device_name: "Old phone".into(),
+        token_hash: hash_token(&token),
+        paired_at: now - chrono::Duration::days(idle_days),
+        last_seen_at: now - chrono::Duration::days(idle_days),
+        revoked: false,
+    };
+    storage.create_device(&device).await.unwrap();
+    token
+}
+
+async fn get_with_token(app: &axum::Router, uri: &str, token: &str) -> StatusCode {
+    let req = Request::builder()
+        .method(Method::GET)
+        .uri(uri)
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .body(Body::empty())
+        .unwrap();
+    app.clone().oneshot(req).await.unwrap().status()
+}
+
+#[tokio::test]
+async fn test_idle_device_tokens_expire() {
+    let storage = test_storage().await;
+    let config = ServerConfig {
+        token_idle_timeout: std::time::Duration::from_secs(30 * 24 * 60 * 60),
+        ..ServerConfig::default()
+    };
+    let app = create_app_with_config(storage.clone(), config);
+
+    let recent = device_token_idle_for(&storage, 29).await;
+    assert_eq!(
+        get_with_token(&app, "/api/v1/devices", &recent).await,
+        StatusCode::OK
+    );
+
+    let stale = device_token_idle_for(&storage, 31).await;
+    assert_eq!(
+        get_with_token(&app, "/api/v1/devices", &stale).await,
+        StatusCode::UNAUTHORIZED
+    );
+}

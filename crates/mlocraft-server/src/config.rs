@@ -2,6 +2,8 @@
 
 use std::time::Duration;
 
+const DAY_SECS: u64 = 24 * 60 * 60;
+
 /// Who may create an account through `POST /api/v1/auth/register`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum RegistrationPolicy {
@@ -34,6 +36,8 @@ pub struct ServerConfig {
     pub login_max_failures: u32,
     /// How long failed logins are counted and a lockout lasts.
     pub login_lockout: Duration,
+    /// A device token stops working after this long without any request.
+    pub token_idle_timeout: Duration,
 }
 
 impl Default for ServerConfig {
@@ -42,6 +46,7 @@ impl Default for ServerConfig {
             registration: RegistrationPolicy::default(),
             login_max_failures: 5,
             login_lockout: Duration::from_secs(15 * 60),
+            token_idle_timeout: Duration::from_secs(90 * DAY_SECS),
         }
     }
 }
@@ -65,6 +70,9 @@ impl ServerConfig {
         }
         if let Some(minutes) = positive_number("MLOCRAFT_LOGIN_LOCKOUT_MINUTES")? {
             config.login_lockout = Duration::from_secs(minutes.saturating_mul(60));
+        }
+        if let Some(days) = positive_number("MLOCRAFT_TOKEN_IDLE_DAYS")? {
+            config.token_idle_timeout = Duration::from_secs(days.saturating_mul(DAY_SECS));
         }
         Ok(config)
     }
