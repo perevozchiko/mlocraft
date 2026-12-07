@@ -6,6 +6,19 @@ MLoCraft is an independent, local-first desktop productivity application designe
 
 Built with Rust and the lightweight `egui` immediate-mode graphical toolkit, MLoCraft delivers instant launch times, a minimal memory footprint, and responsive cross-platform performance without relying on web views or heavy runtime environments.
 
+![MLoCraft outline with the task inspector](docs/screenshots/outline-dark.png)
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/active-actions-light.png" alt="Active Actions view in the light theme"></td>
+    <td width="50%"><img src="docs/screenshots/actions-by-context-dark.png" alt="Active actions grouped by context"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Computed next actions across all projects (light theme)</sub></td>
+    <td align="center"><sub>Active actions grouped by context</sub></td>
+  </tr>
+</table>
+
 ---
 
 ## Key Features (Implemented and Verified)
