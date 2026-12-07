@@ -33,33 +33,33 @@ The Xcode build phase compiles `mlocraft-ios-bridge` offline and links its stati
 
 Compatibility verified on 2026-10-23: all 55 unit and UI tests passed without skips on both iPhone 16 Pro (iOS 18.3.1) and iPhone 17 Pro (iOS 26.0.1). The long-list UI regression covers creating 18 tasks and scrolling; inline entry explicitly scrolls into view on iOS 18. An unsigned Release build for physical iPhone also passed. The app, Widget Extension and Rust objects were checked for a minimum OS no newer than iOS 18.0. Runtime testing on a physical iPhone remains outstanding.
 
-## Проверка через iPhone Mirroring
+## Checking through iPhone Mirroring
 
-iPhone Mirroring показывает **уже установленное на физическом iPhone** приложение. Сам Mirroring не собирает и не устанавливает MLoCraft. MLO на референсном телефоне и MLoCraft из этого проекта — разные приложения: после установки откройте значок **MLoCraft**.
+iPhone Mirroring shows an app **already installed on a physical iPhone**. Mirroring itself does not build or install MLoCraft. MLO on the reference phone and MLoCraft from this project are different apps: after installing, open the **MLoCraft** icon.
 
-1. Подключите iPhone с **iOS 18 или новее** к Mac, подтвердите доверие и включите Developer Mode. В Xcode откройте `ios/MLoCraft.xcodeproj`, выберите схему `MLoCraft` и этот iPhone как Run Destination. В Signing & Capabilities проверьте команду подписи и App Group для приложения и виджета.
-2. Пока iPhone разблокирован, нажмите **Product → Run** (`⌘R`). Xcode соберёт, установит и запустит приложение на телефоне. Если Xcode не показывает устройство, проверьте `xcrun devicectl list devices` и кабель/пару.
-3. Остановите сеанс отладки, заблокируйте iPhone и откройте **iPhone Mirroring** на Mac. Телефон должен быть рядом, с включёнными Wi-Fi и Bluetooth; оба устройства должны использовать один Apple Account. В Mirroring откройте MLoCraft с домашнего экрана (`⌘1` — переход на Home Screen).
-4. После изменения кода повторите `⌘R` в Xcode для установки новой сборки. Если Mirroring мешает разблокировать телефон, закройте его, установите сборку через Xcode, снова заблокируйте телефон и подключите Mirroring. Для сравнения откройте одинаковые данные и одинаковые экраны в MLO и MLoCraft; снимок окна можно сделать через `⇧⌘4`, затем пробел и щелчок по окну.
+1. Connect an iPhone with **iOS 18 or later** to the Mac, confirm trust and turn on Developer Mode. In Xcode, open `ios/MLoCraft.xcodeproj` and choose the `MLoCraft` scheme and this iPhone as the Run Destination. In Signing & Capabilities, check the signing team and the App Group for the app and the widget.
+2. While the iPhone is unlocked, press **Product → Run** (`⌘R`). Xcode builds, installs and launches the app on the phone. If Xcode does not show the device, check `xcrun devicectl list devices` and the cable/pairing.
+3. Stop the debugging session, lock the iPhone and open **iPhone Mirroring** on the Mac. The phone must be nearby with Wi-Fi and Bluetooth on; both devices must use the same Apple Account. In Mirroring, open MLoCraft from the Home Screen (`⌘1` goes to the Home Screen).
+4. After changing the code, press `⌘R` in Xcode again to install the new build. If Mirroring gets in the way of unlocking the phone, close it, install the build through Xcode, lock the phone again and reconnect Mirroring. To compare, open the same data and the same screens in MLO and MLoCraft; you can capture the window with `⇧⌘4`, then Space and a click on the window.
 
-Для быстрой проверки без физического телефона выполните команду `xcodebuild ... test` из раздела выше. Simulator — отдельная среда; он не появляется внутри iPhone Mirroring.
+For a quick check without a physical phone, run the `xcodebuild ... test` command from the section above. The Simulator is a separate environment; it does not appear inside iPhone Mirroring.
 
-При ручной проверке пройдите один и тот же сценарий в MLO и MLoCraft:
+For a manual check, go through the same scenario in MLO and MLoCraft:
 
-- меню → Inbox / All Tasks / Projects / Recent; проверьте поиск и возврат к списку;
-- `+` → ввод строки → сохранение; затем отметьте флаг, звезду и выполнение;
-- выделите задачу → проверьте верхние кнопки заметки, контекстов, дат, напоминания и редактора;
-- откройте нижнюю сетку → Undo/Redo, масштаб, фильтры, сворачивание и мультивыбор;
-- включите режим перестановки справа сверху и перетащите задачу; откройте Preview, Move и Trash через меню выбранной задачи;
-- проверьте Settings → Language, List Appearance, Today View, Synchronization и Widget.
+- menu → Inbox / All Tasks / Projects / Recent; check search and returning to the list;
+- `+` → type a line → save; then toggle the flag, the star and completion;
+- select a task → check the top buttons for the note, contexts, dates, reminder and editor;
+- open the bottom grid → Undo/Redo, zoom, filters, collapsing and multiple selection;
+- turn on reorder mode at the top right and drag a task; open Preview, Move and Trash from the selected task's menu;
+- check Settings → Language, List Appearance, Today View, Synchronization and Widget.
 
-При сравнении создайте одинаковые тестовые задачи в обоих приложениях. MLO и MLoCraft используют разные хранилища. Установка MLoCraft не переносит задачи из MLO.
+For the comparison, create the same test tasks in both apps. MLO and MLoCraft use different storage. Installing MLoCraft does not transfer tasks from MLO.
 
-Наблюдаемое поведение кнопок и оставшиеся различия записаны в [аудите iPhone Mirroring](../docs/ios-reference/live-behavior-2026-10-22.md).
+The observed button behavior and the remaining differences are recorded in the [iPhone Mirroring audit](../docs/ios-reference/live-behavior-2026-10-22.md).
 
-Официальные инструкции: [iPhone Mirroring](https://support.apple.com/en-us/120421), [запуск приложения из Xcode на устройстве](https://developer.apple.com/documentation/xcode/running-your-app-on-simulated-or-physical-devices).
+Official instructions: [iPhone Mirroring](https://support.apple.com/en-us/120421), [running an app from Xcode on a device](https://developer.apple.com/documentation/xcode/running-your-app-on-simulated-or-physical-devices).
 
-Минимальная версия приложения, виджета и тестовых targets — iOS 18.0. Для сборки по-прежнему нужен Xcode 26; это не ограничивает установку на iOS 18. iPhone 11 с iOS 18.7.1 теперь подходит по версии ОС для установки и проверки приложения; для iPhone Mirroring также должны выполняться системные требования Apple.
+The minimum version of the app, the widget and the test targets is iOS 18.0. Building still needs Xcode 26; this does not restrict installing on iOS 18. An iPhone 11 with iOS 18.7.1 now meets the OS version for installing and checking the app; iPhone Mirroring also needs Apple's system requirements to be met.
 
 ## Current data behavior
 

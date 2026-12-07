@@ -1,38 +1,38 @@
-# MyLifeOrganized и MLoCraft для iPhone: состояние паритета
+# MyLifeOrganized and MLoCraft for iPhone: parity status
 
-Обновлено 23 октября 2026 после проверки изменений Gemini. Референсы находятся в [каталоге скриншотов](README.md); наблюдения через iPhone Mirroring — в [журнале поведения](live-behavior-2026-10-22.md). Проверка кода и Simulator не подтверждает точного визуального совпадения с MLO на физическом устройстве.
+Updated on October 23, 2026 after reviewing Gemini's changes. The references are in the [screenshot catalog](README.md); observations through iPhone Mirroring are in the [behavior log](live-behavior-2026-10-22.md). Checking the code and the Simulator does not confirm an exact visual match with MLO on a physical device.
 
-## Реализовано в текущем изменении
+## Implemented in the current change
 
-- Горизонтальные свайпы открывают и закрывают меню и полноэкранный Task Preview выбранной задачи, включая свайпы по пустой области. Во время ввода, перестановки и мультивыбора навигационные жесты отключены.
-- Панель свойств строки содержит Notes, Contexts, Dates, Clipboard, Reminder и More; вставка на том же уровне и подзадачей разделены.
-- Нижняя сетка содержит десять действий. Доступность Undo/Redo определяется историей Rust, Delete — текущим выделением; UI-тесты используют ту же логику.
-- Фильтр «Глаз» переключает активные задачи, добавление завершённых и показ будущих задач. Точный критерий эталонного MLO остаётся неподтверждённым; это выбранная семантика MLoCraft.
-- Оформление строк настраивает число строк заголовка и заметки, свойства и индикатор прогресса; настройки имеют живой предпросмотр.
-- Importance/Urgency имеют слайдеры с семью уровнями. Существующие числовые значения сохраняются без округления, пока пользователь не изменит слайдер.
-- Редактор сохраняет дату и интервал обзора, режим сброса подзадач, триггер повтора и создание завершённой копии. Вид Review получает список ожидающих обзора из Rust.
-- Start and Due и редактор поддерживают Lock Period. «Copy ancestor dates» разово копирует ближайшую доступную дату каждого типа; это явное копирование, автоматическое наследование отсутствует.
-- Task Preview показывает причины неактивности из `Workspace.action_blockers`, включая предков, последовательность, контексты и задержки зависимостей.
-- Менеджер видов поддерживает создание групп и видов, скрытие, удаление и перестановку элементов внутри группы. Порядок применяется и в меню. Перестановка и переименование сохраняют скрытые поля фильтра, горячую клавишу и порядок. Удаление пользовательской группы переносит её виды в Outline.
-- Индивидуальные счётчики поддерживают Default/Active/All/None для восьми основных видов; None скрывает число и на плитках. Active использует действия ядра, All — элементы соответствующего вида.
-- Today показывает нагрузку задач и календарных событий. Расчёт задач не зависит от поиска и сворачивания списка; события ограничиваются текущими сутками, события на весь день исключаются. Настройки управляют плиткой Today, показом событий и их учётом в графике.
-- Статистика открывает списки задач. Архивация использует одинаковые Rust-критерии для предпросмотра и удаления: дата завершения, целая ветка, ограничения подзадач, зависимости и `do_not_archive`. Число обозначает все удаляемые записи, включая потомков. При отключённом ограничении подзадач ветка может содержать активных или удалённых потомков; это явно описано перед подтверждением.
-- Исправлено очищение nullable-полей (M1), включая отмену запланированного уведомления после удаления напоминания.
+- Horizontal swipes open and close the menu and the full-screen Task Preview of the selected task, including swipes over empty space. Navigation gestures are disabled during entry, reordering and multiple selection.
+- The row properties bar contains Notes, Contexts, Dates, Clipboard, Reminder and More; pasting at the same level and as a subtask are separate.
+- The bottom grid contains ten actions. Whether Undo/Redo is available is decided by the Rust history, and Delete by the current selection; the UI tests use the same logic.
+- The "Eye" filter switches between active tasks, adding completed ones and showing future tasks. The exact criterion of the reference MLO remains unconfirmed; this is the semantics MLoCraft chose.
+- Row appearance sets the number of title and note lines, the properties and the progress indicator; the settings have a live preview.
+- Importance/Urgency have sliders with seven levels. Existing numeric values are kept without rounding until the user moves the slider.
+- The editor saves the review date and interval, the subtask reset mode, the recurrence trigger and creating a completed copy. The Review view gets the list of tasks awaiting review from Rust.
+- Start and Due and the editor support Lock Period. "Copy ancestor dates" copies the nearest available date of each type once; this is explicit copying, there is no automatic inheritance.
+- Task Preview shows the reasons for inactivity from `Workspace.action_blockers`, including ancestors, sequencing, contexts and dependency delays.
+- The view manager supports creating groups and views, hiding, deleting and reordering items within a group. The order also applies in the menu. Reordering and renaming keep the hidden filter fields, the hotkey and the order. Deleting a custom group moves its views to Outline.
+- Individual counters support Default/Active/All/None for the eight main views; None hides the number on the tiles too. Active uses the core's actions, All the items of the matching view.
+- Today shows the load of tasks and calendar events. The task calculation does not depend on search or collapsing the list; events are limited to the current day, and all-day events are excluded. Settings control the Today tile, showing events and counting them in the chart.
+- Statistics open task lists. Archiving uses the same Rust criteria for the preview and the deletion: completion date, the whole branch, subtask restrictions, dependencies and `do_not_archive`. The number counts all records to be deleted, including descendants. With the subtask restriction off, a branch may contain active or deleted descendants; this is stated explicitly before confirmation.
+- Clearing nullable fields (M1) is fixed, including canceling the scheduled notification after a reminder is removed.
 
-## Оставшиеся различия
+## Remaining differences
 
-| Возможность | Состояние |
+| Capability | Status |
 | --- | --- |
-| Точное время начала и срока | Модель `TaskDates` хранит только календарные даты. Несохраняемые переключатели времени удалены; расширение требует изменения Rust, формата и клиентов. Время напоминания поддерживается отдельно. |
-| Еженедельные повторы по выбранным дням | Ядро хранит интервал недель, без набора дней. Несохраняемые чипы дней удалены. |
-| Автоматическое наследование дат | Отсутствует; доступно только разовое копирование дат предков. |
-| Полный конструктор видов | UI редактирует имя, группу и Only Next Actions; остальные импортированные критерии сохраняет, но не редактирует. Перестановки самих групп и переносов между группами жестом нет. |
-| Счётчики всех пользовательских видов | Режим по умолчанию применяется, индивидуальные настройки доступны только для восьми основных видов. |
-| Полный паритет оформления | Нет проверки точного соответствия MLO, наложения текста и иконок и тактильного отклика слайдеров. |
-| Геоконтексты / Nearby | Нет координат контекстов и фильтра CoreLocation. |
-| Apple Reminders | Нет импорта EKReminder. Существующие Siri Shortcuts/App Intents — отдельная возможность. |
-| Несколько профилей | Используется один workspace. Блокировка приложения через LocalAuthentication уже существует; защита отдельных профилей отсутствует. |
-| Apple Watch | Отдельного таргета нет. App Group не разделяет один локальный файл между iPhone и часами; для обмена нужен отдельный транспорт. |
-| Синхронизация | Экспериментальный собственный HTTP Sync API. Перед реальным многопользовательским/многоустройственным использованием закрыть H1 из технического долга; S3 не реализовывался в этой проверке. |
+| Exact start and due times | The `TaskDates` model stores only calendar dates. Time switches that were not saved have been removed; extending this needs changes to Rust, the format and the clients. Reminder time is supported separately. |
+| Weekly recurrence on chosen days | Core stores a week interval without a set of days. Day chips that were not saved have been removed. |
+| Automatic date inheritance | Missing; only one-time copying of ancestor dates is available. |
+| Full view builder | The UI edits the name, the group and Only Next Actions; it keeps the other imported criteria but does not edit them. There is no gesture for reordering the groups themselves or moving between groups. |
+| Counters for all custom views | The default mode applies; individual settings are available only for the eight main views. |
+| Full appearance parity | No check of an exact match with MLO, of text and icon overlap, or of slider haptics. |
+| Geo-contexts / Nearby | No context coordinates and no CoreLocation filter. |
+| Apple Reminders | No EKReminder import. The existing Siri Shortcuts/App Intents are a separate feature. |
+| Several profiles | One workspace is used. App lock through LocalAuthentication already exists; there is no protection of individual profiles. |
+| Apple Watch | There is no separate target. An App Group does not share one local file between the iPhone and the watch; exchange needs a separate transport. |
+| Synchronization | Experimental custom HTTP Sync API. Before real multi-user/multi-device use, close H1 from the technical debt; S3 was not implemented in this check. |
 
-Все P0/P1 закрытыми считать нельзя: время дат, автоматическое наследование и полный конструктор видов остаются незавершёнными. Триггеры отложенных изменений и обязательные регрессионные проверки описаны в [technical-debt.md](../technical-debt.md).
+Not all of P0/P1 can be considered closed: date times, automatic inheritance and the full view builder remain unfinished. The triggers for deferred changes and the required regression checks are described in [technical-debt.md](../technical-debt.md).

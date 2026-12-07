@@ -1,94 +1,94 @@
 # MLoCraft Sync Server
 
-Синхронизация остаётся экспериментальной. Известные дефекты и открытые вопросы перечислены в [реестре технического долга](../../docs/technical-debt.md): найденные аудитом H1, H2, M1 и M2 и обзором 2026-12-07 (R1–R10) исправлены.
+Synchronization is still experimental. Known defects and open questions are listed in the [technical debt register](../../docs/technical-debt.md): H1, H2, M1 and M2 from the audit and R1–R10 from the 2026-12-07 review are resolved.
 
-Собственный легковесный backend-сервис синхронизации для MLoCraft, написанный на Rust (Axum, SQLx). Переиспользует `mlocraft-core` для валидации операций и консистентности рабочего пространства, исключая расхождения в логике между сервером и клиентами (iOS / Desktop / CLI).
+MLoCraft's own lightweight synchronization backend, written in Rust (Axum, SQLx). It reuses `mlocraft-core` to validate operations and keep the workspace consistent, so the logic of the server and the clients (iOS / Desktop / CLI) cannot diverge.
 
-## Возможности
+## Features
 
-- **Интеграция с `mlocraft-core`**: операции проверяются и накладываются через канонический core-движок (`Workspace::apply_remote_operation`).
-- **Двусторонняя офлайн-синхронизация (Push / Pull / Snapshot)**:
-  - Идемпотентность: повторная отправка одного и того же пакета операций безопасна и не дублирует данные.
-  - Монотонный инкремент `server_cursor` для упорядочивания операций.
-  - Автоматическое версионирование и сохранение актуальных v2-снимков (`WorkspaceSnapshot`).
-- **Управление устройствами и безопасность**:
-  - Привязка устройств (Device Pairing) с генерацией уникальных криптографических токенов.
-  - Пароли учётных записей хешируются с солью через PBKDF2; токены устройств можно перевыпустить повторной привязкой.
-  - Хранение токенов в виде SHA-256 хешей.
-  - Возможность удалённого отзыва скомпрометированного устройства (`DELETE /api/v1/devices/{device_id}`).
-- **Хранилище данных**:
-  - PostgreSQL для продакшн-развёртывания в Docker.
-  - Встроенный SQLite / In-Memory SQLite для мгновенных локальных тестов без внешних зависимостей.
-
----
-
-## API-эндпоинты
-
-### 1. Сервисные
-- `GET /health` — проверка работоспособности сервиса.
-
-### 2. Аутентификация и устройства
-- `POST /api/v1/auth/register` — регистрация учётной записи (`username`, `password`, необязательно `device_id` и `device_name`).
-- `POST /api/v1/auth/login` — вход (`username`, `password`, необязательно `device_id` и `device_name`). С `device_id` возвращается токен этого устройства: устройство создаётся, а при повторном входе с него его токен заменяется, так что лишних устройств не появляется. Без `device_id` создаётся отдельное устройство «Web/API Session».
-- `POST /api/v1/devices/pair` — привязка нового устройства (`device_id`, `device_name`).
-- `GET /api/v1/devices` — список активных устройств текущего аккаунта.
-- `DELETE /api/v1/devices/:device_id` — отзыв доступа устройства.
-
-### 3. Рабочие пространства и синхронизация
-- `GET /api/v1/workspaces` — список рабочих пространств пользователя.
-- `POST /api/v1/workspaces` — создание нового рабочего пространства (опционально с начальным v2 Workspace).
-- `GET /api/v1/workspaces/:workspace_id/snapshot` — получение актуального полного v2-снимка.
-- `POST /api/v1/workspaces/:workspace_id/push` — отправка пакета локальных операций (`OperationRecord`).
-- `GET /api/v1/workspaces/:workspace_id/pull?cursor=...&limit=...` — получение дельты изменений после указанного курсора.
-
-Сервер хранит для pull последние `MLOCRAFT_OPERATIONS_KEPT` операций каждого workspace. Тела более старых операций удаляются, а их ID остаются, поэтому повторная отправка такой операции по-прежнему распознаётся как дубликат. Если курсор устройства ниже удалённых операций, pull отвечает `requires_snapshot: true`. Тогда клиент загружает актуальный снимок и накладывает на него свои ещё не отправленные изменения.
+- **Integration with `mlocraft-core`**: operations are validated and applied through the canonical core engine (`Workspace::apply_remote_operation`).
+- **Two-way offline synchronization (Push / Pull / Snapshot)**:
+  - Idempotency: sending the same batch of operations again is safe and does not duplicate data.
+  - A monotonically increasing `server_cursor` orders the operations.
+  - Automatic versioning and storage of the current v2 snapshots (`WorkspaceSnapshot`).
+- **Device management and security**:
+  - Device pairing that generates unique cryptographic tokens.
+  - Account passwords are hashed with a salt using PBKDF2; device tokens can be reissued by pairing again.
+  - Tokens are stored as SHA-256 hashes.
+  - A compromised device can be revoked remotely (`DELETE /api/v1/devices/{device_id}`).
+- **Data storage**:
+  - PostgreSQL for production deployment in Docker.
+  - Built-in SQLite / in-memory SQLite for instant local tests without external dependencies.
 
 ---
 
-## Локальный запуск и тестирование
+## API endpoints
+
+### 1. Service
+- `GET /health`: checks that the service is running.
+
+### 2. Authentication and devices
+- `POST /api/v1/auth/register`: registers an account (`username`, `password`, optionally `device_id` and `device_name`).
+- `POST /api/v1/auth/login`: signs in (`username`, `password`, optionally `device_id` and `device_name`). With `device_id` it returns the token of that device: the device is created, and signing in from it again replaces its token, so no extra devices appear. Without `device_id` a separate "Web/API Session" device is created.
+- `POST /api/v1/devices/pair`: pairs a new device (`device_id`, `device_name`).
+- `GET /api/v1/devices`: lists the active devices of the current account.
+- `DELETE /api/v1/devices/:device_id`: revokes a device's access.
+
+### 3. Workspaces and synchronization
+- `GET /api/v1/workspaces`: lists the user's workspaces.
+- `POST /api/v1/workspaces`: creates a new workspace (optionally with an initial v2 Workspace).
+- `GET /api/v1/workspaces/:workspace_id/snapshot`: returns the current full v2 snapshot.
+- `POST /api/v1/workspaces/:workspace_id/push`: sends a batch of local operations (`OperationRecord`).
+- `GET /api/v1/workspaces/:workspace_id/pull?cursor=...&limit=...`: returns the changes after the given cursor.
+
+For pulls, the server keeps the latest `MLOCRAFT_OPERATIONS_KEPT` operations of each workspace. The bodies of older operations are deleted but their IDs are kept, so sending such an operation again is still recognized as a duplicate. If a device's cursor is below the deleted operations, pull answers `requires_snapshot: true`. The client then loads the current snapshot and applies its own changes that have not been sent yet on top of it.
+
+---
+
+## Running and testing locally
 
 ```bash
-# Запуск тестов (использует in-memory SQLite, не требует запущенного PostgreSQL)
+# Run the tests (uses in-memory SQLite, needs no running PostgreSQL)
 cargo test -p mlocraft-server
 
-# Те же API-тесты на PostgreSQL (каждый тест создаёт свою схему)
+# The same API tests on PostgreSQL (each test creates its own schema)
 MLOCRAFT_TEST_POSTGRES_URL="postgres://user:pass@localhost:5432/db" \
   cargo test -p mlocraft-server --test sync_api_tests
 
-# Локальный запуск сервера с локальной SQLite БД
+# Run the server locally with a local SQLite database
 DATABASE_URL="sqlite://mlocraft_sync.db?mode=rwc" PORT=8080 cargo run -p mlocraft-server
 ```
 
 ---
 
-## Настройки
+## Settings
 
-| Переменная | По умолчанию | Назначение |
+| Variable | Default | Purpose |
 | :--- | :--- | :--- |
-| `DATABASE_URL` | `sqlite://mlocraft_sync.db?mode=rwc` | SQLite или PostgreSQL (`postgres://...`) |
-| `PORT` | `8080` | Порт HTTP-сервера |
-| `MLOCRAFT_REGISTRATION` | `first-account` | Кто может зарегистрироваться: `first-account` — только пока на сервере нет ни одного аккаунта (владелец создаёт свой, после этого регистрация закрыта); `open` — любой; `closed` — никто |
-| `MLOCRAFT_LOGIN_MAX_FAILURES` | `5` | Сколько неудачных входов подряд допускается для одного имени пользователя, после чего вход блокируется |
-| `MLOCRAFT_TOKEN_IDLE_DAYS` | `90` | Токен устройства перестаёт действовать, если устройство не обращалось к серверу дольше этого срока; каждый запрос продлевает срок. После истечения нужно войти заново |
-| `MLOCRAFT_LOGIN_LOCKOUT_MINUTES` | `15` | За какой период считаются неудачные входы и сколько длится блокировка; сервер отвечает `429` с заголовком `Retry-After` |
-| `MLOCRAFT_MAX_BODY_MB` | `64` | Наибольший размер запроса с данными workspace (первая выгрузка, push) в мегабайтах. Первая выгрузка передаёт весь workspace одним запросом. Остальные запросы ограничены 2 МБ |
-| `MLOCRAFT_OPERATIONS_KEPT` | `10000` | Сколько последних операций каждого workspace хранится для pull. Устройство, отставшее сильнее, получает полный снимок вместо операций |
+| `DATABASE_URL` | `sqlite://mlocraft_sync.db?mode=rwc` | SQLite or PostgreSQL (`postgres://...`) |
+| `PORT` | `8080` | HTTP server port |
+| `MLOCRAFT_REGISTRATION` | `first-account` | Who may register: `first-account`, only while the server has no accounts (the owner creates theirs, then registration closes); `open`, anyone; `closed`, no one |
+| `MLOCRAFT_LOGIN_MAX_FAILURES` | `5` | How many failed logins in a row are allowed for one username before login is locked |
+| `MLOCRAFT_TOKEN_IDLE_DAYS` | `90` | A device token stops working if the device has not contacted the server for longer than this; each request extends it. After it expires, sign in again |
+| `MLOCRAFT_LOGIN_LOCKOUT_MINUTES` | `15` | The period over which failed logins are counted and how long a lockout lasts; the server answers `429` with a `Retry-After` header |
+| `MLOCRAFT_MAX_BODY_MB` | `64` | The largest request carrying workspace data (first upload, push), in megabytes. The first upload sends the whole workspace in one request. Other requests are limited to 2 MB |
+| `MLOCRAFT_OPERATIONS_KEPT` | `10000` | How many of the latest operations of each workspace are kept for pulls. A device that is further behind gets the full snapshot instead of operations |
 
-Неверное значение любой из этих переменных останавливает запуск, чтобы опечатка не ослабила защиту. Счётчик неудачных входов хранится в памяти и сбрасывается при перезапуске. Проверка пароля (PBKDF2) выполняется в отдельном пуле потоков, не больше одной на ядро процессора одновременно, поэтому поток попыток входа не мешает синхронизации.
+An invalid value of any of these variables stops the server from starting, so a typo cannot weaken protection. The failed login counter is kept in memory and is reset on restart. Password checks (PBKDF2) run in a separate thread pool, at most one per CPU core at a time, so a stream of login attempts does not hold up synchronization.
 
 ---
 
-## Развёртывание в Docker на домашнем сервере (MacBook Air M1)
+## Deploying in Docker on the home server (MacBook Air M1)
 
-Сервис подготовлен к работе в связке с PostgreSQL 16 в Docker/OrbStack за Caddy или Cloudflare Tunnel (например, `sync.example.com`):
+The service is ready to run with PostgreSQL 16 in Docker/OrbStack behind Caddy or Cloudflare Tunnel (for example, `sync.example.com`):
 
 ```bash
-# Сборка и запуск контейнеров Sync API + PostgreSQL
+# Build and start the Sync API + PostgreSQL containers
 export MLOCRAFT_DB_PASSWORD='replace-with-a-long-random-password'
 docker compose -f docker-compose.sync.yml up -d --build
 
-# Просмотр логов
+# View the logs
 docker compose -f docker-compose.sync.yml logs -f
 ```
 
-Контейнер API слушает `127.0.0.1:8080` на хосте. Настройте HTTPS в Caddy или Cloudflare Tunnel и направьте его на этот порт. iOS и Desktop принимают HTTP только для `localhost` при локальной разработке. В Desktop откройте Options → Synchronization, укажите адрес сервера, имя пользователя и пароль, затем нажмите Connect this device. На iPhone откройте Settings → Synchronization и войдите в ту же учётную запись. Для существующих разных рабочих пространств сначала экспортируйте локальные данные: автоматическое слияние отдельных пространств пока не реализовано.
+The API container listens on `127.0.0.1:8080` on the host. Set up HTTPS in Caddy or Cloudflare Tunnel and point it at this port. iOS and Desktop accept HTTP only for `localhost` during local development. In Desktop, open Options → Synchronization, enter the server address, username and password, then click Connect this device. On iPhone, open Settings → Synchronization and sign in to the same account. If you already have different workspaces, export the local data first: automatic merging of separate workspaces is not implemented yet.
