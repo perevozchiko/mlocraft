@@ -80,12 +80,26 @@ impl OperationEntry {
 pub struct RegisterRequest {
     pub username: String,
     pub password: String,
+    /// The device signing in. When given, the returned token belongs to this
+    /// device (created, or its token replaced); otherwise a new session
+    /// device is created.
+    #[serde(default)]
+    pub device_id: Option<Uuid>,
+    #[serde(default)]
+    pub device_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LoginRequest {
     pub username: String,
     pub password: String,
+    /// The device signing in. When given, the returned token belongs to this
+    /// device (created, or its token replaced); otherwise a new session
+    /// device is created.
+    #[serde(default)]
+    pub device_id: Option<Uuid>,
+    #[serde(default)]
+    pub device_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

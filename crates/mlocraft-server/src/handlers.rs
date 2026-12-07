@@ -81,6 +81,18 @@ pub async fn register(
             }),
         ));
     }
+    // A new account owns no devices yet, so the device must be new too.
+    if let Some(device_id) = req.device_id {
+        if state
+            .storage
+            .find_device(device_id)
+            .await
+            .map_err(internal_error)?
+            .is_some()
+        {
+            return Err(device_of_another_account());
+        }
+    }
 
     let account_id = Uuid::new_v4();
     let salt = account_id.to_string();
@@ -99,26 +111,11 @@ pub async fn register(
         .await
         .map_err(internal_error)?;
 
-    // Create a default primary device for this login
-    let device_id = Uuid::new_v4();
-    let token = generate_token();
-    let token_hash = hash_token(&token);
-
-    let device = Device {
-        id: device_id,
-        account_id,
-        device_name: "Primary Device".into(),
-        token_hash,
-        paired_at: Utc::now(),
-        last_seen_at: Utc::now(),
-        revoked: false,
-    };
-
-    state
-        .storage
-        .create_device(&device)
+    let device_id = req.device_id.unwrap_or_else(Uuid::new_v4);
+    let device_name = device_name_or(req.device_name, "Primary Device");
+    let token = issue_device_token(&state.storage, account_id, device_id, device_name)
         .await
-        .map_err(internal_error)?;
+        .map_err(DeviceTokenError::into_api_error)?;
 
     Ok((
         StatusCode::CREATED,
@@ -132,6 +129,66 @@ pub async fn register(
 }
 
 type ApiError = (StatusCode, Json<ErrorResponse>);
+
+fn device_of_another_account() -> ApiError {
+    api_error(StatusCode::FORBIDDEN, "Device belongs to another account")
+}
+
+fn device_name_or(name: Option<String>, default: &str) -> String {
+    name.map(|name| name.trim().to_owned())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| default.to_owned())
+}
+
+enum DeviceTokenError {
+    OtherAccount,
+    Storage(crate::storage::StorageError),
+}
+
+impl DeviceTokenError {
+    fn into_api_error(self) -> ApiError {
+        match self {
+            Self::OtherAccount => device_of_another_account(),
+            Self::Storage(error) => internal_error(error),
+        }
+    }
+}
+
+/// Issues a new token for `device_id` of the account: creates the device, or
+/// replaces the token of an existing one (signing in again on the same device
+/// does not add another device). Refuses a device of another account.
+async fn issue_device_token(
+    storage: &DynStorage,
+    account_id: Uuid,
+    device_id: Uuid,
+    device_name: String,
+) -> Result<String, DeviceTokenError> {
+    if let Some(existing) = storage
+        .find_device(device_id)
+        .await
+        .map_err(DeviceTokenError::Storage)?
+    {
+        if existing.account_id != account_id {
+            return Err(DeviceTokenError::OtherAccount);
+        }
+    }
+    let token = generate_token();
+    let now = Utc::now();
+    let device = Device {
+        id: device_id,
+        account_id,
+        device_name,
+        token_hash: hash_token(&token),
+        paired_at: now,
+        last_seen_at: now,
+        revoked: false,
+    };
+    storage
+        .create_device(&device)
+        .await
+        .map_err(DeviceTokenError::Storage)?;
+    Ok(token)
+}
 
 fn api_error(status: StatusCode, message: impl Into<String>) -> ApiError {
     (
@@ -165,6 +222,7 @@ fn service_error(error: ServiceError) -> ApiError {
 pub enum LoginError {
     Throttled(std::time::Duration),
     InvalidCredentials,
+    DeviceOfAnotherAccount,
     Internal,
 }
 
@@ -190,6 +248,7 @@ impl IntoResponse for LoginError {
                 body("Invalid username or password".into()),
             )
                 .into_response(),
+            Self::DeviceOfAnotherAccount => device_of_another_account().into_response(),
             Self::Internal => (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 body("Internal server error".into()),
@@ -229,26 +288,14 @@ pub async fn login(
     };
     state.login_throttle.reset(username);
 
-    // Issue a session token via an authenticated session device
-    let device_id = Uuid::new_v4();
-    let token = generate_token();
-    let token_hash = hash_token(&token);
-
-    let device = Device {
-        id: device_id,
-        account_id: account.id,
-        device_name: "Web/API Session".into(),
-        token_hash,
-        paired_at: Utc::now(),
-        last_seen_at: Utc::now(),
-        revoked: false,
-    };
-
-    state
-        .storage
-        .create_device(&device)
+    let device_id = req.device_id.unwrap_or_else(Uuid::new_v4);
+    let device_name = device_name_or(req.device_name, "Web/API Session");
+    let token = issue_device_token(&state.storage, account.id, device_id, device_name)
         .await
-        .map_err(LoginError::internal)?;
+        .map_err(|error| match error {
+            DeviceTokenError::OtherAccount => LoginError::DeviceOfAnotherAccount,
+            DeviceTokenError::Storage(error) => LoginError::internal(error),
+        })?;
 
     Ok(Json(AuthResponse {
         account_id: account.id,
@@ -263,39 +310,14 @@ pub async fn pair_device(
     State(state): State<AppState>,
     Json(req): Json<PairDeviceRequest>,
 ) -> Result<impl IntoResponse, (StatusCode, Json<ErrorResponse>)> {
-    if let Some(existing) = state
-        .storage
-        .find_device(req.device_id)
-        .await
-        .map_err(internal_error)?
-    {
-        if existing.account_id != auth.account_id {
-            return Err((
-                StatusCode::FORBIDDEN,
-                Json(ErrorResponse {
-                    error: "Device belongs to another account".into(),
-                }),
-            ));
-        }
-    }
-    let token = generate_token();
-    let token_hash = hash_token(&token);
-
-    let device = Device {
-        id: req.device_id,
-        account_id: auth.account_id,
-        device_name: req.device_name.clone(),
-        token_hash,
-        paired_at: Utc::now(),
-        last_seen_at: Utc::now(),
-        revoked: false,
-    };
-
-    state
-        .storage
-        .create_device(&device)
-        .await
-        .map_err(internal_error)?;
+    let token = issue_device_token(
+        &state.storage,
+        auth.account_id,
+        req.device_id,
+        req.device_name.clone(),
+    )
+    .await
+    .map_err(DeviceTokenError::into_api_error)?;
 
     Ok((
         StatusCode::CREATED,

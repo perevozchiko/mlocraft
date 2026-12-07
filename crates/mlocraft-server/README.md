@@ -28,8 +28,8 @@
 - `GET /health` — проверка работоспособности сервиса.
 
 ### 2. Аутентификация и устройства
-- `POST /api/v1/auth/register` — регистрация учётной записи (`username`, `password`).
-- `POST /api/v1/auth/login` — вход и получение токена сессии.
+- `POST /api/v1/auth/register` — регистрация учётной записи (`username`, `password`, необязательно `device_id` и `device_name`).
+- `POST /api/v1/auth/login` — вход (`username`, `password`, необязательно `device_id` и `device_name`). С `device_id` возвращается токен этого устройства: устройство создаётся, а при повторном входе с него его токен заменяется, так что лишних устройств не появляется. Без `device_id` создаётся отдельное устройство «Web/API Session».
 - `POST /api/v1/devices/pair` — привязка нового устройства (`device_id`, `device_name`).
 - `GET /api/v1/devices` — список активных устройств текущего аккаунта.
 - `DELETE /api/v1/devices/:device_id` — отзыв доступа устройства.

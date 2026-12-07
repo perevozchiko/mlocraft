@@ -565,8 +565,7 @@ final class WorkspaceSnapshotTests: XCTestCase {
                 return (response, Data(json.utf8))
             }
             switch (request.httpMethod ?? "GET", request.url?.path ?? "") {
-            case ("POST", "/api/v1/auth/register"): return reply(201, #"{"token":"session-token"}"#)
-            case ("POST", "/api/v1/devices/pair"): return reply(201, #"{"device_token":"device-token"}"#)
+            case ("POST", "/api/v1/auth/register"): return reply(201, #"{"token":"device-token"}"#)
             case ("GET", "/api/v1/workspaces"): return reply(200, "[]")
             case ("POST", "/api/v1/workspaces"):
                 uploadStarted.fulfill()

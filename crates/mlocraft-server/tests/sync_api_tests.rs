@@ -872,3 +872,78 @@ async fn test_large_workspace_uploads_are_accepted_up_to_the_limit() {
         StatusCode::PAYLOAD_TOO_LARGE
     );
 }
+
+async fn device_names(app: &axum::Router, token: &str) -> Vec<String> {
+    let req = Request::builder()
+        .uri("/api/v1/devices")
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .body(Body::empty())
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    let devices: Vec<Value> = serde_json::from_slice(&bytes).unwrap();
+    let mut names: Vec<String> = devices
+        .iter()
+        .map(|d| d["device_name"].as_str().unwrap().to_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+#[tokio::test]
+async fn test_signing_in_with_a_device_issues_its_token_without_session_devices() {
+    let app = app_with_registration(RegistrationPolicy::Open).await;
+    let credentials = new_credentials();
+    let laptop = Uuid::new_v4();
+    let mut register = credentials.clone();
+    register["device_id"] = serde_json::json!(laptop);
+    register["device_name"] = serde_json::json!("Laptop");
+    let (status, registered) = post_json(&app, "/api/v1/auth/register", register).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(registered["device_id"], serde_json::json!(laptop));
+    let laptop_token = registered["token"].as_str().unwrap().to_owned();
+
+    let phone = Uuid::new_v4();
+    let mut login = credentials.clone();
+    login["device_id"] = serde_json::json!(phone);
+    login["device_name"] = serde_json::json!("Phone");
+    let (status, first) = post_json(&app, "/api/v1/auth/login", login.clone()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(first["device_id"], serde_json::json!(phone));
+    let first_phone_token = first["token"].as_str().unwrap().to_owned();
+
+    // Signing in again on the same phone replaces its token.
+    let (status, second) = post_json(&app, "/api/v1/auth/login", login).await;
+    assert_eq!(status, StatusCode::OK);
+    let phone_token = second["token"].as_str().unwrap().to_owned();
+    assert_eq!(
+        get_with_token(&app, "/api/v1/devices", &first_phone_token).await,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(device_names(&app, &phone_token).await, ["Laptop", "Phone"]);
+
+    // Another account cannot take over these devices.
+    let other = new_credentials();
+    post_json(&app, "/api/v1/auth/register", other.clone()).await;
+    let mut takeover = other.clone();
+    takeover["device_id"] = serde_json::json!(phone);
+    let (status, _) = post_json(&app, "/api/v1/auth/login", takeover).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let mut takeover = new_credentials();
+    takeover["device_id"] = serde_json::json!(laptop);
+    let (status, _) = post_json(&app, "/api/v1/auth/register", takeover).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(
+        get_with_token(&app, "/api/v1/devices", &laptop_token).await,
+        StatusCode::OK
+    );
+
+    // Without a device, login still creates a session device as before.
+    let (status, _) = post_json(&app, "/api/v1/auth/login", credentials).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        device_names(&app, &phone_token).await,
+        ["Laptop", "Phone", "Web/API Session"]
+    );
+}

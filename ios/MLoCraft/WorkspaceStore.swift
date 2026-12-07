@@ -818,15 +818,14 @@ final class WorkspaceStore: ObservableObject {
             let transport = try makeSyncTransport(url)
             let info = try readSyncInfo()
             let authPath = register ? "/api/v1/auth/register" : "/api/v1/auth/login"
+            // Signing in with the device ID returns this device's own token, so no
+            // separate session device is left behind on the server.
             let auth = try syncDictionary(await transport.request(authPath, method: "POST", body: [
-                "username": username, "password": password
-            ]))
-            guard let sessionToken = auth["token"] as? String else { throw SyncFailure.invalidResponse }
-            let pair = try syncDictionary(await transport.request("/api/v1/devices/pair", method: "POST", token: sessionToken, body: [
+                "username": username, "password": password,
                 "device_id": info.device_id.uuidString.lowercased(),
                 "device_name": UIDevice.current.name
             ]))
-            guard let deviceToken = pair["device_token"] as? String else { throw SyncFailure.invalidResponse }
+            guard let deviceToken = auth["token"] as? String else { throw SyncFailure.invalidResponse }
 
             guard let workspaces = try await transport.request("/api/v1/workspaces", token: deviceToken) as? [[String: Any]] else {
                 throw SyncFailure.invalidResponse

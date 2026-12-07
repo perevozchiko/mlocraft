@@ -16,11 +16,6 @@ struct AuthResponse {
 }
 
 #[derive(Deserialize)]
-struct PairResponse {
-    device_token: String,
-}
-
-#[derive(Deserialize)]
 struct WorkspaceSummary {
     workspace_id: Uuid,
 }
@@ -130,27 +125,29 @@ impl SyncClient {
         } else {
             "/api/v1/auth/login"
         };
+        // Signing in with the device ID returns this device's own token, so no
+        // separate session device is left behind on the server.
         let auth: AuthResponse = self.post(
             auth_path,
             None,
-            &serde_json::json!({"username": username, "password": password}),
+            &serde_json::json!({
+                "username": username,
+                "password": password,
+                "device_id": local.device_id(),
+                "device_name": "MLoCraft Desktop",
+            }),
         )?;
-        let pair: PairResponse = self.post(
-            "/api/v1/devices/pair",
-            Some(&auth.token),
-            &serde_json::json!({"device_id":local.device_id(), "device_name": "MLoCraft Desktop"}),
-        )?;
-        let workspaces: Vec<WorkspaceSummary> =
-            self.get("/api/v1/workspaces", &pair.device_token)?;
+        let device_token = auth.token;
+        let workspaces: Vec<WorkspaceSummary> = self.get("/api/v1/workspaces", &device_token)?;
         if workspaces.is_empty() {
             let _: WorkspaceSummary = self.post(
                 "/api/v1/workspaces",
-                Some(&pair.device_token),
+                Some(&device_token),
                 &serde_json::json!({"name":"My Workspace", "initial_workspace": local}),
             )?;
             return Ok(Bootstrap {
                 workspace: None,
-                token: pair.device_token,
+                token: device_token,
                 acknowledged: local
                     .pending_operations()
                     .iter()
@@ -165,7 +162,7 @@ impl SyncClient {
         {
             return Ok(Bootstrap {
                 workspace: None,
-                token: pair.device_token,
+                token: device_token,
                 acknowledged: vec![],
             });
         }
@@ -184,7 +181,7 @@ impl SyncClient {
         let remote_id = workspaces[0].workspace_id;
         let mut response: SnapshotResponse = self.get(
             &format!("/api/v1/workspaces/{remote_id}/snapshot"),
-            &pair.device_token,
+            &device_token,
         )?;
         response.workspace.set_device_id(local.device_id());
         response.workspace.set_server_cursor(response.server_cursor);
@@ -192,7 +189,7 @@ impl SyncClient {
         response.workspace.validate().map_err(|e| e.to_string())?;
         Ok(Bootstrap {
             workspace: Some(response.workspace),
-            token: pair.device_token,
+            token: device_token,
             acknowledged: vec![],
         })
     }
@@ -391,6 +388,21 @@ mod tests {
             first.task_by_uuid(task_uuid).unwrap().notes,
             "Edited on Desktop B"
         );
+
+        // Each connection registered its own device and nothing else.
+        let devices: Vec<serde_json::Value> = client
+            .get("/api/v1/devices", &first_bootstrap.token)
+            .unwrap();
+        let mut ids: Vec<&str> = devices
+            .iter()
+            .map(|d| d["device_id"].as_str().unwrap())
+            .collect();
+        ids.sort();
+        let first_id = first.device_id().to_string();
+        let second_id = empty_second.device_id().to_string();
+        let mut expected = vec![first_id.as_str(), second_id.as_str()];
+        expected.sort();
+        assert_eq!(ids, expected);
         server.abort();
     }
 
