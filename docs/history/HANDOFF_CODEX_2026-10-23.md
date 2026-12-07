@@ -1,45 +1,45 @@
-# Проверка изменений Gemini — 23 октября 2026
+# Review of Gemini's changes — October 23, 2026
 
-Репозиторий: `mlocraft-public-staging`, ветка `main`. Цель — iPhone, iOS 26+, Rust 1.99.0. Изменения Gemini проверены и исправлены Codex; сбросов рабочего дерева не выполнялось.
+Repository: `mlocraft-public-staging`, branch `main`. Target: iPhone, iOS 26+, Rust 1.99.0. Codex reviewed and fixed Gemini's changes; the working tree was not reset.
 
-## Сохранённые возможности
+## Features kept
 
-Горизонтальные навигационные свайпы и полноэкранный Task Preview, расширенная панель свойств строки и сетка действий, оформление списка с предпросмотром, GTD Review и расширенные параметры повторов, менеджер видов, настройки счётчиков, нагрузка Today и критерии архивации.
+Horizontal navigation swipes and the full-screen Task Preview, the extended row properties bar and the action grid, list appearance with a preview, GTD Review and extended recurrence options, the view manager, counter settings, the Today load and the archiving criteria.
 
-## Исправления по результатам проверки
+## Fixes from the review
 
-- Удалены несохраняемые настройки времени начала/срока и дней недели повтора: в Rust-модели для них нет полей.
-- Вместо тумблера автоматического наследования дат используется явное разовое копирование доступных дат предков. Даты каждого типа ищутся отдельно; обход защищён от циклов.
-- Lock Period сдвигает вторую дату через Binding при пользовательском вводе, без взаимных `onChange`, вызывавших повторяющийся сдвиг.
-- Предпросмотр архивации использует `find_archivable_tasks` ядра: больше не подменяет дату завершения датой изменения и учитывает выбор целых веток, потомков, зависимости и запрет архивации. Предпросмотр не сохраняет файл и не меняет историю. По умолчанию включено ограничение завершённости подзадач. Подтверждение объясняет, что число включает все записи выбранной ветки.
-- Перестановка и переименование видов сохраняют прочие критерии фильтра, горячую клавишу и порядок. Порядок и группы используются и в редакторе, и в меню; удаление группы переносит её виды в Outline. All Tasks защищён от удаления/скрытия.
-- None действительно скрывает число на плитках; Active использует действия ядра. Тест настроек видов использует отдельный UserDefaults suite и проверяет восстановление в новом экземпляре.
-- Дата обзора разбирается как локальная календарная дата; нестандартные интервалы сохраняются. Review использует список ожидающих обзора из Rust.
-- Причины Action Status получаются из Rust вместо неполного повторения правил на Swift.
-- Убраны обходы доступности Undo/Redo/Delete через `isUITesting`; добавлен тест реальной истории изменений.
-- Обычный тап действительно раскрывает панель свойств строки. Название кнопки задачи для accessibility остаётся названием задачи, а дополнительные свойства передаются отдельно; это исправляет регрессию поиска задач с контекстами в Quick Capture.
-- График Today остаётся доступен без задач; архивирование из Settings также использует диалог критериев.
-- Нагрузка Today не зависит от фильтра поиска/сворачивания списка, не дублирует задачи и учитывает только часть календарного события в текущих сутках.
-- M1: добавлены тесты preserve/replace/clear и повторного открытия workspace для reminder, effort, recurrence и review. Снятие напоминания теперь отменяет уже запланированное уведомление.
+- Removed the start/due time and recurrence weekday settings that were never saved: the Rust model has no fields for them.
+- Instead of a switch for automatic date inheritance, explicit one-time copying of the available ancestor dates is used. Dates of each type are looked up separately; the traversal is protected against cycles.
+- Lock Period shifts the second date through a Binding on user input, without the mutual `onChange` handlers that caused repeated shifting.
+- The archiving preview uses the core's `find_archivable_tasks`: it no longer substitutes the modification date for the completion date and takes into account choosing whole branches, descendants, dependencies and the archiving ban. The preview does not save the file and does not change the history. The subtask completion restriction is on by default. The confirmation explains that the number includes all records of the chosen branch.
+- Reordering and renaming views keep the other filter criteria, the hotkey and the order. The order and groups are used both in the editor and in the menu; deleting a group moves its views to Outline. All Tasks is protected from deletion/hiding.
+- None really hides the number on the tiles; Active uses the core's actions. The view settings test uses a separate UserDefaults suite and checks restoring in a new instance.
+- The review date is parsed as a local calendar date; non-standard intervals are kept. Review uses the list of tasks awaiting review from Rust.
+- The Action Status reasons come from Rust instead of an incomplete repetition of the rules in Swift.
+- Removed the `isUITesting` workarounds for the availability of Undo/Redo/Delete; added a test of the real change history.
+- A plain tap really expands the row properties bar. The task button's accessibility name stays the task title, and the extra properties are passed separately; this fixes a regression in finding tasks with contexts in Quick Capture.
+- The Today chart stays available without tasks; archiving from Settings also uses the criteria dialog.
+- The Today load does not depend on the search filter or collapsing the list, does not duplicate tasks and counts only the part of a calendar event within the current day.
+- M1: added preserve/replace/clear tests and reopening the workspace for reminder, effort, recurrence and review. Removing a reminder now cancels the already scheduled notification.
 
-## Ограничения
+## Limitations
 
-Полный паритет P0/P1 не подтверждён. Время начала/срока, еженедельные дни повтора, автоматическое наследование, полный UI фильтров видов и перестановка групп остаются незавершёнными. Подробности: [матрица различий](../ios-reference/mlo-vs-mlocraft-gap-analysis.md).
+Full P0/P1 parity is not confirmed. Start/due times, weekly recurrence days, automatic inheritance, the full view filter UI and reordering groups remain unfinished. Details: [differences matrix](../ios-reference/mlo-vs-mlocraft-gap-analysis.md).
 
-Мультипрофильности, Nearby, импорта Apple Reminders и watchOS-таргета нет. Блокировка всего приложения через LocalAuthentication уже существовала до этой проверки. App Group не даёт Apple Watch прямой доступ к локальному файлу iPhone.
+There are no multiple profiles, Nearby, Apple Reminders import or watchOS target. Locking the whole app through LocalAuthentication already existed before this review. An App Group does not give an Apple Watch direct access to the iPhone's local file.
 
-Синхронизация, PostgreSQL и их отложенные дефекты не изменялись. Перед работой над ними читать [технический долг](../technical-debt.md), особенно H1/H2/M2.
+Synchronization, PostgreSQL and their deferred defects were not changed. Before working on them, read the [technical debt](../technical-debt.md), especially H1/H2/M2.
 
-## Верификация
+## Verification
 
-- `cargo test --workspace`: 156 тестов, без ошибок.
-- `cargo clippy --workspace --all-targets -- -D warnings`: успешно.
-- `cargo fmt --all -- --check` и `git diff --check`: успешно.
-- Xcode Simulator: 33 unit-теста Swift, включая отмену уведомления, без ошибок и пропусков.
-- UI: 22 сценария проверены. В полном прогоне 21 прошёл; один прежний тест жестов содержал два ожидания, противоречащих раскрытию панели по обычному тапу. Ожидания обновлены; отдельный повтор этого теста прошёл без ошибок. Quick Capture, снятие напоминания после перезапуска и пустой Today с новым диалогом архивации проходят.
-- Первоначальный прогон выявил регрессию accessibility-названия задачи с контекстом; после исправления Quick Capture прошёл в полном повторном прогоне.
+- `cargo test --workspace`: 156 tests, no failures.
+- `cargo clippy --workspace --all-targets -- -D warnings`: passed.
+- `cargo fmt --all -- --check` and `git diff --check`: passed.
+- Xcode Simulator: 33 Swift unit tests, including the notification cancellation, with no failures or skips.
+- UI: 22 scenarios checked. In the full run 21 passed; one earlier gesture test had two expectations that contradicted expanding the bar on a plain tap. The expectations were updated; a separate rerun of that test passed. Quick Capture, removing a reminder after a relaunch, and an empty Today with the new archiving dialog pass.
+- The initial run revealed a regression in the accessibility name of a task with a context; after the fix, Quick Capture passed in the full rerun.
 
-Использованный Simulator: iPhone 17 Pro, iOS 26.0, `9DE9827C-B807-4FE6-98BB-14D03B5FC9D9`. UDID из исходного хандоффа не соответствует текущему запущенному симулятору. Проверка на физическом телефоне и новое сравнение MLO через Mirroring не выполнялись.
+Simulator used: iPhone 17 Pro, iOS 26.0, `9DE9827C-B807-4FE6-98BB-14D03B5FC9D9`. The UDID from the original handoff does not match the currently running simulator. A check on a physical phone and a new comparison with MLO through Mirroring were not done.
 
 ```sh
 cargo test --workspace
@@ -50,4 +50,4 @@ xcodebuild -project ios/MLoCraft.xcodeproj -scheme MLoCraft \
   ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO test
 ```
 
-Xcode build phase собирает и линкует Rust bridge для Simulator автоматически.
+The Xcode build phase builds and links the Rust bridge for the Simulator automatically.

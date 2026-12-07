@@ -1,20 +1,20 @@
-# Ревью последних коммитов Gemini — 22 октября 2026
+# Review of Gemini's latest commits — October 22, 2026
 
-Проверены коммиты `f8aa791`, `4d5e909`, `f76000b`, `d4e4095`, `a4b0ead` и их состояние после интеграционного коммита `97190f9`. Предыдущее ревью и исправления Widget Extension, Quick Actions, пустых кнопок и deployment target описаны в `HANDOFF_CODEX_2026-10-21.md`.
+Commits `f8aa791`, `4d5e909`, `f76000b`, `d4e4095`, `a4b0ead` were reviewed, along with their state after the integration commit `97190f9`. The previous review and the fixes to the Widget Extension, Quick Actions, empty buttons and the deployment target are described in `HANDOFF_CODEX_2026-10-21.md`.
 
-## Найдено и исправлено дополнительно
+## Additionally found and fixed
 
-1. **Потеря изменений виджета (`a4b0ead`).** Widget Extension открывает `workspace.json` своим Rust handle. Открытое приложение продолжало держать прежний handle и при следующем редактировании сохраняло устаревшее состояние поверх записи виджета. `WorkspaceStore` теперь сверяет хеш файла перед редактированием, экспортом, импортом и синхронизацией, а при возврате приложения на передний план загружает изменённый файл. Также виджет перечитывает файл перед поиском задачи в активном приложении. Добавлены тесты с двумя независимыми экземплярами хранилища.
-2. **Действия уведомлений при холодном запуске (`f76000b`).** Кнопка Complete отправляла событие только через `NotificationCenter`; если экран ещё не был создан, действие терялось. Завершение теперь выполняется напрямую через `WidgetDataManager`. Переход к задаче при обычном нажатии на уведомление хранится до появления экрана.
-3. **Ложный успех App Intent (`a4b0ead`).** Создание задачи через виджет возвращало `true`, если core отверг команду без текста ошибки. Теперь результат зависит от фактического `mlocraft_capture_create`.
-4. **Падение на некорректном ID (`a4b0ead`).** `CompleteTaskIntent` преобразовывал отрицательный `Int` в `UInt64` и мог аварийно завершиться. Добавлена проверка и тест.
+1. **Lost widget changes (`a4b0ead`).** The Widget Extension opens `workspace.json` with its own Rust handle. The open app kept holding its earlier handle and, on the next edit, saved a stale state over the widget's write. `WorkspaceStore` now compares the file hash before editing, exporting, importing and synchronizing, and loads the changed file when the app returns to the foreground. The widget also rereads the file before looking up a task in the active app. Tests with two independent store instances were added.
+2. **Notification actions on a cold launch (`f76000b`).** The Complete button sent the event only through `NotificationCenter`; if the screen had not been created yet, the action was lost. Completion now runs directly through `WidgetDataManager`. Going to the task on a plain tap on the notification is kept until the screen appears.
+3. **False success of an App Intent (`a4b0ead`).** Creating a task through the widget returned `true` if core rejected the command without an error text. The result now depends on the actual `mlocraft_capture_create`.
+4. **Crash on an invalid ID (`a4b0ead`).** `CompleteTaskIntent` converted a negative `Int` to `UInt64` and could crash. A check and a test were added.
 
-## Проверки
+## Checks
 
-- iPhone 17 Simulator, iOS 26.0: 16 iOS unit-тестов прошли, включая новые тесты на внешнюю запись и отрицательный ID.
-- UI-тест холодного запуска Quick Action прошёл.
-- `git diff --check` прошёл.
+- iPhone 17 Simulator, iOS 26.0: 16 iOS unit tests passed, including the new tests for an external write and a negative ID.
+- The Quick Action cold launch UI test passed.
+- `git diff --check` passed.
 
-## Оставшийся риск
+## Remaining risk
 
-Проверка хеша обнаруживает внешнюю запись **перед** следующей операцией приложения. Одновременную запись двух процессов в один и тот же момент она не сериализует; для строгой гарантии нужен общий межпроцессный lock вокруг чтения, применения команды и сохранения. Это часть следующей работы над граничными случаями S3.
+The hash check detects an external write **before** the app's next operation. It does not serialize two processes writing at the same moment; a strict guarantee needs a shared inter-process lock around reading, applying the command and saving. This is part of the next work on the S3 edge cases.

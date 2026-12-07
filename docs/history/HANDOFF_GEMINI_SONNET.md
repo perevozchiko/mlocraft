@@ -1,98 +1,98 @@
-# MLoCraft — хандофф для Gemini / Claude Sonnet
+# MLoCraft — handoff for Gemini / Claude Sonnet
 
-Срез состояния: **21 октября 2026**. Рабочий каталог: корень репозитория. Это самостоятельный staging-репозиторий публичной версии. Текущая ветка `main`.
+State as of **October 21, 2026**. Working directory: the repository root. This is the standalone staging repository of the public version. The current branch is `main`.
 
-## Что уже реализовано
+## What is already implemented
 
-### Rust: core, Desktop и CLI
+### Rust: core, Desktop and CLI
 
-- `mlocraft-core` хранит и проверяет версионированный JSON workspace (`FILE_VERSION = 1`): дерево задач и проектов, Inbox, контексты, флаги, зависимости, повторы, напоминания, фильтры и сохранённые виды, сортировку, правила оформления, дашборды, автоматизации, отчёты, архив/корзину и резервные копии. Запись проходит через валидацию и атомарное сохранение.
-- `mlocraft-desktop` — рабочее приложение на `egui` с деревом, вкладками, инспектором, клавиатурными действиями, видами, дашбордами и редакторами основных функций core.
-- `mlocraft-cli` поддерживает просмотр, поиск, создание, завершение, повторное открытие, удаление, экспорт и архивирование, включая JSON-вывод и inline-синтаксис.
-- Кроссплатформенный Rust CI задан в `.github/workflows/ci.yml` для macOS (Apple Silicon и Intel), Linux и Windows. Локально проверена macOS Apple Silicon.
+- `mlocraft-core` stores and validates the versioned workspace JSON (`FILE_VERSION = 1`): the tree of tasks and projects, the Inbox, contexts, flags, dependencies, recurrence, reminders, filters and saved views, sorting, formatting rules, dashboards, automations, reports, archive/trash and backups. Writes go through validation and an atomic save.
+- `mlocraft-desktop` is a working `egui` app with a tree, tabs, an inspector, keyboard actions, views, dashboards and editors for the main core features.
+- `mlocraft-cli` supports listing, searching, creating, completing, reopening, deleting, exporting and archiving, including JSON output and inline syntax.
+- Cross-platform Rust CI is set up in `.github/workflows/ci.yml` for macOS (Apple Silicon and Intel), Linux and Windows. macOS Apple Silicon was checked locally.
 
-### iOS-клиент (P0, P1 и начало I4)
+### iOS client (P0, P1 and the start of I4)
 
-- `ios/MLoCraft.xcodeproj` — SwiftUI-приложение для iPhone (целевая ОС — **iOS 26+**, `TARGETED_DEVICE_FAMILY = 1`; iPad исключён из скоупа разработки и не актуален); `crates/mlocraft-ios-bridge` — статическая Rust-библиотека с C ABI к общему core. `WorkspaceStore` владеет одним handle, сериализует изменения и получает DTO-снимок для SwiftUI. SwiftUI не переписывает правила предметной модели.
-- Локальный `Application Support/workspace.json`: загрузка, валидируемые атомарные сохранения, `.bak`; повреждённый основной файл не подменяется молча. Есть предварительная проверка и подтверждение импорта JSON, экспорт через Share Sheet и явное восстановление `.bak`.
-- **UI и навигация:** Боковое меню (`All Tasks`, `Inbox`, `Today`, `Projects`, сохранённые виды), дерево с раскрытием веток, поисковый фильтр, выделение строки, контекстная нижняя панель и sheet-редакторы по референсам `0212`–`0242`.
-- **Редактор задачи (P0 + P1):**
-  - Заголовок, заметка, даты начала и срока.
-  - Контексты (мультивыбор, добавление нового контекста на лету).
-  - Флаги (выбор, добавление стандартных флагов).
-  - Важность (0–100), срочность (0–100), звезда, очки усилий (effort points).
-  - Режим проекта: Sequential (последовательный) vs Parallel (параллельный).
-  - Редактор повторов (Recurrence): Daily, Weekly, Monthly, Yearly, After-completion; интервалы; условия окончания (бессрочно, N раз, до даты).
-  - Редактор зависимостей (Dependencies): выбор блокирующих задач, режим Any/All, задержка в днях (delay days).
-- **Редактор сохранённых видов (`SavedViewsSheet` по `IMG_0225.PNG`):**
-  - Список видов, создание нового вида, редактирование имени/группы/режима «только следующие действия» (`only_next_actions`), удаление.
-- **Иерархия настроек (`SettingsSheet` по `IMG_0226`–`IMG_0231`, `IMG_0237`–`IMG_0241`):**
-  - General (Язык интерфейса, политика контекстов при переносе, выбор интервала Snooze 5–1440 мин).
-  - Views & Appearance (настройки блока «Сегодня», счетчики видов «Активные / Всего», оформление списка).
-  - Data & Maintenance (Статистика задач, очистка корзины, архивирование завершенных задач, экспорт, бэкап и восстановление).
-- **Quick Capture и разбор относительных дат:**
-  - Форма быстрого ввода с чистым предпросмотром через DTO core.
-  - Поддержка inline-токенов (`@Context`, `due:YYYY-MM-DD`, `start:YYYY-MM-DD`, `!star`, важность/срочность) и относительных выражений (`today`, `tomorrow`, `mon`..`sun`, `in N days`, `15:30`, `5pm`).
-  - Быстрые пресеты времени напоминания (+5m, +10m, +1h, +4h, +1d, +1w).
-- **Системная интеграция уведомлений (I4):**
-  - Локальные напоминания через `UNUserNotificationCenter`.
-  - Регистрация категории `TASK_REMINDER` с интерактивными действиями `Complete` и `Snooze`.
-  - Делегат `TaskNotificationManager` обрабатывает `SNOOZE_ACTION` (планирует повтор с длительностью из настроек), `COMPLETE_ACTION` (завершает задачу) и открытие задачи по нажатию.
-- **Home Screen Quick Actions & Настройки 3D Touch (`IMG_0232.PNG`):**
-  - Три статических действия: «Добавить во Входящие», «Добавить напоминание», «Открыть Входящие» с поддержкой холодного и тёплого запуска.
-  - Экран `3D Touch` в настройках приложения с перечнем действий, описанием и кнопкой Edit.
-- **WidgetKit & Интерактивные виджеты (`IMG_0233.PNG`):**
-  - `WidgetDataManager`: подготовка легковесного снимка `WidgetData` (`todayTasks`, `inboxTasks`, счетчики активных, просроченных и завершенных задач, контексты, флаги). Автоматическое обновление снимка и вызов `WidgetCenter.shared.reloadAllTimelines()` при каждом изменении в `WorkspaceStore`.
-  - Семейства виджетов Home Screen и Lock Screen:
-    - `.systemSmall`: крупный счетчик Today, индикатор просроченных задач и следующее действие с контекстом.
-    - `.systemMedium`: заголовок с бейджами, интерактивные чекбоксы `Button(intent: CompleteTaskIntent)` для мгновенного завершения задач из виджета, метки контекстов и звездочки.
-    - `.systemLarge`: расширенная повестка дня с заметками и интерактивным завершением.
-    - Lock Screen `.accessoryCircular`, `.accessoryRectangular`, `.accessoryInline`: быстрый прогресс и показ следующей задачи на экране блокировки.
-    - Виджет `Inbox` (`.systemSmall`, `.systemMedium`) и виджет быстрых действий `QuickActionsWidget` с круглыми кнопками по референсу `IMG_0233.PNG`.
-  - Экран `Widget` в настройках с круглыми кнопками действий, живым переключаемым предпросмотром виджетов (Today / Inbox / Quick Actions) и кнопкой принудительного обновления таймлайнов.
-- **App Intents и Siri Shortcuts:**
-  - `AddTaskIntent`: создание задачи из Siri и Shortcuts с параметрами (название, заметка, срок, звезда, напоминание).
-  - `CompleteTaskIntent`: интерактивное завершение задачи из виджетов и шорткатов.
-  - `OpenInboxIntent`, `OpenTodayIntent`, `QuickCaptureIntent`: быстрый переход в соответствующие разделы.
-  - `MLoCraftShortcuts`: системный `AppShortcutsProvider` с естественными голосовыми фразами для Siri на русском и английском языках.
-  - Поддержка схемы URL `mlocraft://` (`mlocraft://inbox`, `mlocraft://today`, `mlocraft://quick-capture`).
-- **Desktop ↔ iOS Fixture Round-Trip Validation:**
-  - Написаны и проверены сквозные тесты (в Rust `desktop_ios_fixture_round_trip_preserves_desktop_metadata` и в Swift `testDesktopIOSFixtureRoundTripPreservesDesktopMetadata`) на `ios/Fixtures/demo-workspace.fixture.json`.
-  - Подтверждено: редактирование с iOS сохраняет 100% метаданных Desktop (дашборды, автоматизации, правила оформления, счетчики ID) без потерь.
+- `ios/MLoCraft.xcodeproj` is a SwiftUI app for iPhone (target OS **iOS 26+**, `TARGETED_DEVICE_FAMILY = 1`; iPad is out of the development scope and not relevant); `crates/mlocraft-ios-bridge` is a static Rust library with a C ABI to the shared core. `WorkspaceStore` owns one handle, serializes changes and gets a DTO snapshot for SwiftUI. SwiftUI does not reimplement the domain model's rules.
+- Local `Application Support/workspace.json`: loading, validated atomic saves, `.bak`; a damaged main file is not silently replaced. There is a preliminary check and confirmation of JSON import, export through the Share Sheet and explicit `.bak` recovery.
+- **UI and navigation:** a side menu (`All Tasks`, `Inbox`, `Today`, `Projects`, saved views), a tree with expandable branches, a search filter, row selection, a contextual bottom bar and sheet editors following the references `0212`–`0242`.
+- **Task editor (P0 + P1):**
+  - Title, note, start and due dates.
+  - Contexts (multiple selection, adding a new context on the fly).
+  - Flags (choosing, adding the standard flags).
+  - Importance (0–100), urgency (0–100), star, effort points.
+  - Project mode: Sequential vs Parallel.
+  - Recurrence editor: Daily, Weekly, Monthly, Yearly, After-completion; intervals; end conditions (never, N times, until a date).
+  - Dependencies editor: choosing blocking tasks, Any/All mode, delay days.
+- **Saved views editor (`SavedViewsSheet` following `IMG_0225.PNG`):**
+  - List of views, creating a new view, editing the name/group/"only next actions" mode (`only_next_actions`), deleting.
+- **Settings hierarchy (`SettingsSheet` following `IMG_0226`–`IMG_0231`, `IMG_0237`–`IMG_0241`):**
+  - General (interface language, context policy when moving, choosing the Snooze interval 5–1440 min).
+  - Views & Appearance (settings of the "Today" block, "Active / Total" view counters, list appearance).
+  - Data & Maintenance (task statistics, emptying the trash, archiving completed tasks, export, backup and restore).
+- **Quick Capture and parsing relative dates:**
+  - A quick entry form with a side-effect-free preview through the core DTO.
+  - Support for inline tokens (`@Context`, `due:YYYY-MM-DD`, `start:YYYY-MM-DD`, `!star`, importance/urgency) and relative expressions (`today`, `tomorrow`, `mon`..`sun`, `in N days`, `15:30`, `5pm`).
+  - Quick reminder time presets (+5m, +10m, +1h, +4h, +1d, +1w).
+- **System notification integration (I4):**
+  - Local reminders through `UNUserNotificationCenter`.
+  - Registration of the `TASK_REMINDER` category with the interactive `Complete` and `Snooze` actions.
+  - The `TaskNotificationManager` delegate handles `SNOOZE_ACTION` (schedules a repeat with the duration from the settings), `COMPLETE_ACTION` (completes the task) and opening the task on a tap.
+- **Home Screen Quick Actions & 3D Touch settings (`IMG_0232.PNG`):**
+  - Three static actions: "Add to Inbox", "Add Reminder", "Open Inbox", supporting cold and warm launch.
+  - A `3D Touch` screen in the app settings with the list of actions, a description and an Edit button.
+- **WidgetKit & interactive widgets (`IMG_0233.PNG`):**
+  - `WidgetDataManager`: prepares a lightweight `WidgetData` snapshot (`todayTasks`, `inboxTasks`, counters of active, overdue and completed tasks, contexts, flags). The snapshot is updated automatically, and `WidgetCenter.shared.reloadAllTimelines()` is called on every change in `WorkspaceStore`.
+  - Home Screen and Lock Screen widget families:
+    - `.systemSmall`: a large Today counter, an overdue indicator and the next action with its context.
+    - `.systemMedium`: a header with badges, interactive `Button(intent: CompleteTaskIntent)` checkboxes for completing tasks instantly from the widget, context labels and stars.
+    - `.systemLarge`: an extended agenda with notes and interactive completion.
+    - Lock Screen `.accessoryCircular`, `.accessoryRectangular`, `.accessoryInline`: quick progress and the next task on the lock screen.
+    - The `Inbox` widget (`.systemSmall`, `.systemMedium`) and the `QuickActionsWidget` quick actions widget with round buttons following the reference `IMG_0233.PNG`.
+  - A `Widget` screen in the settings with round action buttons, a live switchable widget preview (Today / Inbox / Quick Actions) and a button that forces a timeline reload.
+- **App Intents and Siri Shortcuts:**
+  - `AddTaskIntent`: creating a task from Siri and Shortcuts with parameters (title, note, due date, star, reminder).
+  - `CompleteTaskIntent`: interactive task completion from widgets and shortcuts.
+  - `OpenInboxIntent`, `OpenTodayIntent`, `QuickCaptureIntent`: quickly going to the matching sections.
+  - `MLoCraftShortcuts`: a system `AppShortcutsProvider` with natural Siri voice phrases in Russian and English.
+  - Support for the `mlocraft://` URL scheme (`mlocraft://inbox`, `mlocraft://today`, `mlocraft://quick-capture`).
+- **Desktop ↔ iOS fixture round-trip validation:**
+  - End-to-end tests were written and checked (in Rust `desktop_ios_fixture_round_trip_preserves_desktop_metadata` and in Swift `testDesktopIOSFixtureRoundTripPreservesDesktopMetadata`) on `ios/Fixtures/demo-workspace.fixture.json`.
+  - Confirmed: editing from iOS keeps 100% of the Desktop metadata (dashboards, automations, formatting rules, ID counters) without loss.
 
-## Целевая платформа и ограничения
+## Target platform and limitations
 
 > [!IMPORTANT]
-> **Целевое устройство:** исключительно **iPhone** (форм-фактор телефона). Поддержка iPad не актуальна и исключена из скоупа проекта (`TARGETED_DEVICE_FAMILY = 1`).
-> **Целевая версия ОС:** **iOS 26+** (сборка и тестирование ориентированы на iOS 26+ / симулятор `iPhone 17`, `OS: 26.0.1`).
+> **Target device:** **iPhone** only (phone form factor). iPad support is not relevant and is out of the project's scope (`TARGETED_DEVICE_FAMILY = 1`).
+> **Target OS version:** **iOS 26+** (building and testing target iOS 26+ / the `iPhone 17` simulator, `OS: 26.0.1`).
 
-## Текущие ограничения и следующий порядок работ
+## Current limitations and the next order of work
 
-1. **Проверка на физическом iPhone:**
-   - Проверить локальную сборку и UX на реальном iPhone с iOS 26+ (настройка профиля подписи и запуск).
-2. **Подготовка к синхронизации (S0–S4):**
-   - Переход на UUID (миграция v1 → v2), журнал операций и Sync API на домашнем сервере (начинать только после полной стабилизации локального UX на iPhone).
+1. **Checking on a physical iPhone:**
+   - Check the local build and UX on a real iPhone with iOS 26+ (setting up the signing profile and running).
+2. **Preparing for synchronization (S0–S4):**
+   - Moving to UUIDs (the v1 → v2 migration), the operation log and the Sync API on the home server (start only after the local UX on iPhone is fully stable).
 
-## Проверка текущей сборки
+## Checking the current build
 
-- `cargo test --workspace --locked` — **успешно**, 128 тестов: core 76, desktop 39, CLI 4, iOS bridge 9.
-- `cargo fmt --all -- --check` и `cargo clippy --workspace --all-targets --locked -- -D warnings` — **успешно**.
-- `xcodebuild ... test` — **успешно**, 15 Swift unit- и UI-тестов (10 unit-тестов `MLoCraftTests`, включая snapshot generation, optimistic completion и App Intents metadata; 5 UI-тестов `MLoCraftUITests`, включая навигацию по виджетам и 3D Touch) на симуляторе `iPhone 17` (iOS 26.0.1).
+- `cargo test --workspace --locked`: **passed**, 128 tests: core 76, desktop 39, CLI 4, iOS bridge 9.
+- `cargo fmt --all -- --check` and `cargo clippy --workspace --all-targets --locked -- -D warnings`: **passed**.
+- `xcodebuild ... test`: **passed**, 15 Swift unit and UI tests (10 `MLoCraftTests` unit tests, including snapshot generation, optimistic completion and App Intents metadata; 5 `MLoCraftUITests` UI tests, including widget navigation and 3D Touch) on the `iPhone 17` simulator (iOS 26.0.1).
 
-## Команды запуска тестов
+## Test commands
 
 ```sh
-# Rust тесты и проверки
+# Rust tests and checks
 cargo test --workspace --locked
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 
-# Xcode тесты на iPhone 17 (iOS 26.0.1)
+# Xcode tests on iPhone 17 (iOS 26.0.1)
 xcodebuild -project ios/MLoCraft.xcodeproj -scheme MLoCraft \
   -destination 'platform=iOS Simulator,arch=arm64,name=iPhone 17,OS=26.0.1' \
   ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO test
 
-# Xcode тесты на iPhone 16 Pro (iOS 18.3.1)
+# Xcode tests on iPhone 16 Pro (iOS 18.3.1)
 xcodebuild -project ios/MLoCraft.xcodeproj -scheme MLoCraft \
   -destination 'platform=iOS Simulator,arch=arm64,name=iPhone 16 Pro,OS=18.3.1' \
   ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO test

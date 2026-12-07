@@ -1,30 +1,30 @@
-# Хандофф: Создание задач по плюсу на уровне Inbox и быстрый ввод по Enter
+# Handoff: creating tasks with plus at the Inbox level and quick entry with Enter
 
-**Дата:** 22 октября 2026
-**Ветка:** `main`
-**Каталог:** корень репозитория
-**Статус:** реализация и проверки завершены.
-
----
-
-## 1. Суть проблемы (по референсам пользователя)
-
-Пользователь указал на два ключевых отличия от оригинального MyLifeOrganized (MLO iOS):
-
-1. **Создание задач на уровне с папкой Inbox (Root Level Tasks)**:
-   - *Референс MLO (картинка 1)*: В виде «All Tasks» при нажатии на `+` в нижней панели новая задача создаётся на корневом уровне — на одной высоте/уровне с папкой `<Inbox>` (как сосед/sibling), а не внутри неё.
-   - *В нашем приложении (картинка 2)*: При завершении редактирования задача «улетала» внутрь папки `<Inbox>`, из-за чего Inbox разворачивался и задачи оказывались внутри него с отступом.
-2. **Непрерывный ввод цепочки задач по нажатию Enter (Rapid Entry)**:
-   - *Референс MLO*: После ввода названия задачи и нажатия клавиши `Enter` (Return) задача создаётся, фокус ввода автоматически переходит на следующую строку для ввода второй задачи, снова `Enter` — третья задача и так далее. Если нажать `Enter` на пустом названии — ввод завершается.
-   - *В нашем приложении*: Нажатие `Enter` или `Save` сохраняло одну задачу и полностью закрывало строку создания.
+**Date:** October 22, 2026
+**Branch:** `main`
+**Directory:** the repository root
+**Status:** implementation and checks are complete.
 
 ---
 
-## 2. Что сделано
+## 1. The problem (from the user's references)
 
-### 2.1. Исправление логики уровня Inbox vs Root в Rust Bridge (`crates/mlocraft-ios-bridge`)
-- **Устранение жесткого перенаправления в Inbox**:
-  В `mlocraft_create` ранее была строка:
+The user pointed out two key differences from the original MyLifeOrganized (MLO iOS):
+
+1. **Creating tasks at the level of the Inbox folder (root level tasks)**:
+   - *MLO reference (picture 1)*: In the "All Tasks" view, tapping `+` in the bottom bar creates the new task at the root level, at the same height/level as the `<Inbox>` folder (as a sibling), not inside it.
+   - *In our app (picture 2)*: When editing finished, the task "flew" into the `<Inbox>` folder, so the Inbox expanded and the tasks ended up inside it, indented.
+2. **Entering a chain of tasks continuously with Enter (rapid entry)**:
+   - *MLO reference*: After typing a task title and pressing `Enter` (Return), the task is created and input focus automatically moves to the next line for the second task; `Enter` again gives a third task, and so on. Pressing `Enter` on an empty title ends the entry.
+   - *In our app*: Pressing `Enter` or `Save` saved one task and closed the creation row entirely.
+
+---
+
+## 2. What was done
+
+### 2.1. Fixing the Inbox vs root level logic in the Rust bridge (`crates/mlocraft-ios-bridge`)
+- **Removing the hard redirect to the Inbox**:
+  `mlocraft_create` used to have this code:
   ```rust
   let parent = if parent == 0 && kind == TaskKind::Task {
       Some(ws.ensure_inbox())
@@ -32,9 +32,9 @@
       None
   } ...
   ```
-  Из-за этого любая задача с `parent == 0` принудительно помещалась внутрь `<Inbox>`, делая невозможным создание корневых задач (sibling к `<Inbox>`).
-  Изменено: `parent == 0` теперь означает `None` (корневой уровень дерева `ws.roots`). Для добавления в Inbox передается явный идентификатор Inbox (`ws.ensure_inbox()` или `store.snapshot.inbox`).
-- **Добавлена функция `mlocraft_create_task` с поддержкой порядка (`after_id`) и возвратом ID**:
+  Because of this, any task with `parent == 0` was forced into `<Inbox>`, making it impossible to create root tasks (siblings of `<Inbox>`).
+  Changed: `parent == 0` now means `None` (the root level of the tree, `ws.roots`). To add to the Inbox, the Inbox's explicit identifier is passed (`ws.ensure_inbox()` or `store.snapshot.inbox`).
+- **Added the function `mlocraft_create_task`, which supports ordering (`after_id`) and returns the ID**:
   ```rust
   pub unsafe extern "C" fn mlocraft_create_task(
       handle: *mut Handle,
@@ -46,54 +46,54 @@
       out_error: *mut *mut c_char,
   ) -> bool
   ```
-  Если передан `after_id > 0` и он не равен `parent`, новая задача позиционируется сразу после `after_id` через `ws.reorder_or_reparent_tasks(&[new_id], TaskId(after_id), DropPosition::After)`.
-  Возвращает `out_id` созданной задачи.
-- Старая функция `mlocraft_create` сохранена для обратной совместимости и вызывает `mlocraft_create_task(handle, parent, kind, title, 0, &mut out_id, out_error)`.
-- Значение `parent == UINT64_MAX` явно означает создание внутри Inbox, даже если папки ещё нет; `parent == 0` сохраняет смысл корня.
-- Добавлен Rust-тест `test_create_task_root_and_sibling_ordering` (проверяет корневой уровень без залетания в Inbox, а также корректность последовательного порядка через `after_id`). Все 13 unit-тестов `crates/mlocraft-ios-bridge` проходят успешно (`cargo test -p mlocraft-ios-bridge`).
+  If `after_id > 0` is passed and it is not equal to `parent`, the new task is placed right after `after_id` through `ws.reorder_or_reparent_tasks(&[new_id], TaskId(after_id), DropPosition::After)`.
+  It returns the created task's `out_id`.
+- The old `mlocraft_create` function was kept for backward compatibility and calls `mlocraft_create_task(handle, parent, kind, title, 0, &mut out_id, out_error)`.
+- The value `parent == UINT64_MAX` explicitly means creating inside the Inbox, even if the folder does not exist yet; `parent == 0` keeps meaning the root.
+- Added the Rust test `test_create_task_root_and_sibling_ordering` (it checks the root level without landing in the Inbox, and that the sequential order through `after_id` is correct). All 13 unit tests of `crates/mlocraft-ios-bridge` pass (`cargo test -p mlocraft-ios-bridge`).
 
-### 2.2. Обновление C-заголовка и Swift Store
+### 2.2. Updating the C header and the Swift store
 - **`ios/MLoCraft/Bridge.h`**:
-  - Объявлен `mlocraft_create_task`.
+  - Declared `mlocraft_create_task`.
 - **`ios/MLoCraft/WorkspaceStore.swift`**:
-  - Добавлен метод:
+  - Added the method:
     ```swift
     @discardableResult
     func createTask(title: String, kind: TaskKind = .task, parent: UInt64? = nil, afterID: UInt64? = nil) -> UInt64?
     ```
-  - Сохранён метод `create(title: String, kind: TaskKind = .task, parent: UInt64 = 0) -> Bool` для совместимости.
+  - Kept the method `create(title: String, kind: TaskKind = .task, parent: UInt64 = 0) -> Bool` for compatibility.
 
-### 2.3. Реализация непрерывного ввода задач по Enter (`ios/MLoCraft/ContentView.swift`)
-- **Обработка `Enter` в строке создания задачи (`inlineTaskRow`)**:
-  - На `TextField("New task")` выставлен `.submitLabel(.return)` и `.onSubmit { submitInlineTask() }`.
-  - Кнопка «Save» вызывает `saveInlineTask()`, которая сохраняет текущую задачу и закрывает ввод (не ломая существующие UI-тесты, полагающиеся на таб по `saveInlineTask`).
-- **Метод `submitInlineTask()`**:
-  - Если заголовок не пустой:
-    1. Создаёт задачу через `store.createTask(title: title, parent: inlineParent, afterID: inlineAfterID)`.
-    2. Очищает строку ввода: `inlineTitle = ""`.
-    3. Обновляет `inlineAfterID = newID` (чтобы следующая строка встала сразу за только что созданной).
-    4. Оставляет `inlineAdding = true` и асинхронно через `Task { inlineFocused = true }` удерживает фокус клавиатуры на новом поле ввода.
-  - Если заголовок пустой (пользователь нажал Enter на пустом поле):
-    - Завершает создание: `inlineAdding = false`, `inlineFocused = false`, `inlineAfterID = nil`.
-- **Иерархия и отступы**:
-  - Расчёт отступа `depth` в `ForEach(rows)`:
-    - Для создания подзадачи (`[++]`): `depth = inlineParent == row.id ? row.depth + 1 : row.depth`.
-    - Для соседней задачи (`[+]`): `depth = row.depth`.
-
----
-
-## 3. Результат проверки
-
-- Старые unit-тесты адаптированы к созданию корневых задач и проверке только видимых задач после удаления.
-- На пустом workspace первое добавление из Inbox создаёт задачу внутри Inbox; добавление из All Tasks создаёт задачу рядом с Inbox.
-- Исправлены пропущенные поля редактора в Rust-команде и снимке: тип задачи, текстовые теги и оценка времени.
-- Вставка копии задачи под выбранную задачу или после неё выполняется атомарно с одним шагом Undo.
-- Rust: `cargo test --locked -p mlocraft-core` — 84 теста; `cargo test --locked -p mlocraft-ios-bridge` — 13 тестов.
-- iOS Simulator (iPhone 17 Pro, iOS 26.0): `MLoCraftTests` — 25 тестов; полный набор `MLoCraftUITests` — 12 тестов. Сценарии создания в Inbox и непрерывного ввода по Enter прошли.
+### 2.3. Implementing continuous task entry with Enter (`ios/MLoCraft/ContentView.swift`)
+- **Handling `Enter` in the task creation row (`inlineTaskRow`)**:
+  - `TextField("New task")` has `.submitLabel(.return)` and `.onSubmit { submitInlineTask() }`.
+  - The "Save" button calls `saveInlineTask()`, which saves the current task and closes the entry (without breaking the existing UI tests that rely on `saveInlineTask`).
+- **The `submitInlineTask()` method**:
+  - If the title is not empty:
+    1. Creates the task through `store.createTask(title: title, parent: inlineParent, afterID: inlineAfterID)`.
+    2. Clears the input row: `inlineTitle = ""`.
+    3. Updates `inlineAfterID = newID` (so the next row goes right after the one just created).
+    4. Keeps `inlineAdding = true` and, asynchronously through `Task { inlineFocused = true }`, keeps keyboard focus on the new input field.
+  - If the title is empty (the user pressed Enter on an empty field):
+    - Ends the creation: `inlineAdding = false`, `inlineFocused = false`, `inlineAfterID = nil`.
+- **Hierarchy and indentation**:
+  - Calculating the `depth` indentation in `ForEach(rows)`:
+    - For creating a subtask (`[++]`): `depth = inlineParent == row.id ? row.depth + 1 : row.depth`.
+    - For a sibling task (`[+]`): `depth = row.depth`.
 
 ---
 
-## 4. Основные затронутые файлы
+## 3. Check results
+
+- The old unit tests were adapted to creating root tasks and to checking only visible tasks after deletion.
+- On an empty workspace, the first addition from the Inbox creates the task inside the Inbox; adding from All Tasks creates the task next to the Inbox.
+- Fixed the editor fields missing from the Rust command and the snapshot: the task type, text tags and the time estimate.
+- Pasting a copy of a task under the selected task or after it is atomic, with one Undo step.
+- Rust: `cargo test --locked -p mlocraft-core`, 84 tests; `cargo test --locked -p mlocraft-ios-bridge`, 13 tests.
+- iOS Simulator (iPhone 17 Pro, iOS 26.0): `MLoCraftTests`, 25 tests; the full `MLoCraftUITests` suite, 12 tests. The scenarios of creating in the Inbox and continuous entry with Enter passed.
+
+---
+
+## 4. Main files touched
 
 - `crates/mlocraft-core/src/lib.rs`
 - `crates/mlocraft-ios-bridge/src/lib.rs`
@@ -103,4 +103,4 @@
 - `ios/MLoCraft/Models.swift`
 - `ios/MLoCraftTests/WorkspaceSnapshotTests.swift`
 - `ios/MLoCraftUITests/MLoCraftUITests.swift`
-- `HANDOFF_INLINE_TASK_CREATION.md` (этот файл)
+- `HANDOFF_INLINE_TASK_CREATION.md` (this file)

@@ -1,61 +1,61 @@
-# Хандофф: MLoCraft S0–S2 и ревью коммитов Gemini
+# Handoff: MLoCraft S0–S2 and review of Gemini's commits
 
-> Архивный снимок на 21 октября. Описанные ниже незакоммиченные изменения вошли в `97190f9` и отправлены в `origin/main`. Результаты дополнительного ревью от 22 октября см. в [`GEMINI_COMMIT_REVIEW_2026-10-22.md`](GEMINI_COMMIT_REVIEW_2026-10-22.md).
+> Archived snapshot as of October 21. The uncommitted changes described below went into `97190f9` and were pushed to `origin/main`. For the results of the additional review of October 22, see [`GEMINI_COMMIT_REVIEW_2026-10-22.md`](GEMINI_COMMIT_REVIEW_2026-10-22.md).
 
-Дата: 2026-10-21. Ветка `main`, HEAD `a4b0ead`. **Коммита и пуша после `a4b0ead` ещё нет.** В рабочем дереве большой набор изменений S0/S1/S2; большая часть уже добавлена в индекс, а последние правки Desktop, bridge и UI-тестов пока остались unstaged (`MM`/`AM`). Не сбрасывать дерево.
+Date: 2026-10-21. Branch `main`, HEAD `a4b0ead`. **There is no commit or push after `a4b0ead` yet.** The working tree holds a large set of S0/S1/S2 changes; most of it is already staged, while the latest Desktop, bridge and UI test edits are still unstaged (`MM`/`AM`). Do not reset the tree.
 
-## Исходная задача пользователя
+## The user's original task
 
-Закончить начатую Gemini реализацию S1/S2, проверить её последние пять коммитов (`f8aa791`, `4d5e909`, `f76000b`, `d4e4095`, `a4b0ead`), исправить неработающие кнопки iOS и добавить тесты. Затем закоммитить и запушить в `origin/main`. Пользователь явно разрешил коммит и пуш, дополнительных подтверждений не требуется.
+Finish the S1/S2 implementation Gemini started, review its last five commits (`f8aa791`, `4d5e909`, `f76000b`, `d4e4095`, `a4b0ead`), fix the iOS buttons that do not work and add tests. Then commit and push to `origin/main`. The user explicitly allowed the commit and push; no further confirmation is needed.
 
-## Что уже сделано
+## What is already done
 
-- S0/core: v2 UUID, миграция v1 → v2, журнал операций, Lamport, применение удалённых операций. Добавлены `EnsureInbox`, корректные Undo/Redo операции и порядок создания сущностей перед назначением зависимостей. Тесты core и bridge проверяют replay, Inbox и Undo/Redo.
-- S1: новый `crates/mlocraft-server` на Axum/SQLx с SQLite/PostgreSQL, API аккаунтов, устройств, рабочих пространств, push/pull/snapshot, Dockerfile и `docker-compose.sync.yml`. Пароли PBKDF2, токены в хеше; проверка `device_id`, повторная привязка с ротацией токена; транзакционная запись пакета операций и снимка. Убран вывод `DATABASE_URL` с паролем в лог. README обновлён.
-- S2 iOS: `SyncClient.swift`, Keychain, экран Settings → Synchronization, connect/push/pull, просмотр устройств, ручной и фоновый запуск. В `WorkspaceStore` операции идут через C ABI. Добавлены App Group и реальный Widget Extension; исправлены операции виджета, динамические Home Quick Actions и `@EnvironmentObject` в приложении.
-- S2 Desktop: `crates/mlocraft-desktop/src/sync.rs` с HTTP-клиентом, Keychain, connect/push/pull, периодическим worker; UI страницы Synchronization и меню Sync Now теперь вызывают сеть. Локальные правки переводятся в операции при сохранении. Добавлен интеграционный тест с реальным локальным Sync API и двумя Desktop-клиентами.
-- iOS UI: ранее пустые действия Undo, Redo, Zoom, фильтры, Multiselect и Delete подключены к реальным обработчикам. Убран фиктивный Edit на экране Widget; Edit для быстрых действий теперь меняет их порядок. Добавлены UI-тесты.
-- Целевая версия iOS в Xcode project исправлена с фактической 18.0 на 26.0, как требуют `ios/AGENTS.md` и документация.
+- S0/core: v2 UUIDs, the v1 → v2 migration, the operation log, Lamport clocks, applying remote operations. Added `EnsureInbox`, correct Undo/Redo operations and creating entities before assigning dependencies. Core and bridge tests check replay, the Inbox and Undo/Redo.
+- S1: a new `crates/mlocraft-server` on Axum/SQLx with SQLite/PostgreSQL, an API for accounts, devices, workspaces, push/pull/snapshot, a Dockerfile and `docker-compose.sync.yml`. PBKDF2 passwords, hashed tokens; `device_id` checks, re-pairing with token rotation; transactional writing of the operation batch and the snapshot. Logging `DATABASE_URL` with the password was removed. The README was updated.
+- S2 iOS: `SyncClient.swift`, the Keychain, the Settings → Synchronization screen, connect/push/pull, viewing devices, manual and background runs. In `WorkspaceStore` operations go through the C ABI. Added an App Group and a real Widget Extension; fixed the widget operations, the dynamic Home Quick Actions and `@EnvironmentObject` in the app.
+- S2 Desktop: `crates/mlocraft-desktop/src/sync.rs` with an HTTP client, the Keychain, connect/push/pull, a periodic worker; the Synchronization page UI and the Sync Now menu item now call the network. Local edits are turned into operations on save. Added an integration test with a real local Sync API and two Desktop clients.
+- iOS UI: the previously empty Undo, Redo, Zoom, filter, Multiselect and Delete actions are connected to real handlers. The dummy Edit on the Widget screen was removed; Edit for quick actions now changes their order. UI tests were added.
+- The iOS target version in the Xcode project was changed from the actual 18.0 to 26.0, as `ios/AGENTS.md` and the documentation require.
 
-## Результаты проверок
+## Check results
 
-- `rustup run 1.99.0 cargo fmt --all -- --check` — прошёл до последних небольших правок.
-- `rustup run 1.99.0 cargo clippy --workspace --all-targets --locked -- -D warnings` — прошёл до последних небольших правок.
-- `rustup run 1.99.0 cargo test --workspace --locked` — прошёл: 4 CLI, 84 core, 41 Desktop, 11 bridge, 4 server integration. Лог `/private/tmp/mlocraft-rust-postclippy.log`. Последний узкий bridge-тест после новой проверки Trash → Undo тоже прошёл.
-- `rustup run 1.99.0 cargo build --release --workspace --locked` — прошёл. Лог `/private/tmp/mlocraft-release-final.log`.
-- Полный симуляторный прогон Xcode перед добавлением двух новых UI-тестов прошёл: 11 unit + 7 UI, iPhone 17/iOS 26.0.1. Result bundle `/private/tmp/mlocraft-full-v2.xcresult`.
-- Позднее полный unit-прогон Xcode с новым mock HTTP-тестом прошёл: 12 unit, `/private/tmp/mlocraft-unit-final.xcresult`. Финальный generic simulator build прошёл: `/private/tmp/mlocraft-build-final.log`.
-- Все UI-тесты и unit-тесты Xcode полностью проходят: 13 unit + 10 UI тестов на iPhone 17 (iOS 26.0.1).
-- `git diff --check` и `git diff --cached --check` проходят.
+- `rustup run 1.99.0 cargo fmt --all -- --check` passed before the last small edits.
+- `rustup run 1.99.0 cargo clippy --workspace --all-targets --locked -- -D warnings` passed before the last small edits.
+- `rustup run 1.99.0 cargo test --workspace --locked` passed: 4 CLI, 84 core, 41 Desktop, 11 bridge, 4 server integration. Log `/private/tmp/mlocraft-rust-postclippy.log`. The last narrow bridge test after the new Trash → Undo check also passed.
+- `rustup run 1.99.0 cargo build --release --workspace --locked` passed. Log `/private/tmp/mlocraft-release-final.log`.
+- The full Xcode simulator run before adding two new UI tests passed: 11 unit + 7 UI, iPhone 17/iOS 26.0.1. Result bundle `/private/tmp/mlocraft-full-v2.xcresult`.
+- Later, the full Xcode unit run with the new mock HTTP test passed: 12 unit, `/private/tmp/mlocraft-unit-final.xcresult`. The final generic simulator build passed: `/private/tmp/mlocraft-build-final.log`.
+- All Xcode UI and unit tests pass: 13 unit + 10 UI tests on iPhone 17 (iOS 26.0.1).
+- `git diff --check` and `git diff --cached --check` pass.
 
-## Результаты исправления и завершения
+## Results of fixing and finishing
 
 1. `testSavedViewCreateAndEditButtons`:
-   - Убран перекрывающий `.accessibilityIdentifier("sidebar")` с контейнера бокового меню, из-за которого вложенные кнопки `editSavedViewsButton` и `settingsMenuButton` перезаписывались идентификатором `sidebar`.
-   - В UI-тесте добавлен `tap()` перед `typeText` в поле `savedViewNameInput` для установки фокуса клавиатуры.
-   - Строке сохранённого вида добавлен `.accessibilityIdentifier("savedViewRow-\(view.name)")` и уточнён селектор по префиксу названия в тесте.
+   - Removed the overriding `.accessibilityIdentifier("sidebar")` from the side menu container, which made the nested `editSavedViewsButton` and `settingsMenuButton` buttons take the `sidebar` identifier.
+   - The UI test now calls `tap()` before `typeText` in the `savedViewNameInput` field to give it keyboard focus.
+   - The saved view row got `.accessibilityIdentifier("savedViewRow-\(view.name)")`, and the test's selector by name prefix was made more precise.
 2. `testTaskRowStarPreviewAndTrashActions`:
-   - Добавлен Swift unit-тест `testStoreCreateStarTrashUndo`, подтверждающий корректное восстановление задачи и счетчиков через C ABI.
-   - Тест в симуляторе стабильно проходит после разблокировки UI и закрытия сайдбара.
-3. Добавлен UI-тест `testActionStripContextsAndMoveSheet`, проверяющий открытие/закрытие модальных листов Contexts и Move Task.
-4. Desktop и bridge:
-   - Добавлена привязка токена Keychain к имени пользователя `token_account(base_url, username, workspace_id)`.
-   - `cargo fmt --all`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked` (144 теста) и `cargo build --release --workspace --locked` полностью пройдены.
+   - Added the Swift unit test `testStoreCreateStarTrashUndo`, which confirms that the task and the counters are restored correctly through the C ABI.
+   - The test passes reliably in the simulator after unlocking the UI and closing the sidebar.
+3. Added the UI test `testActionStripContextsAndMoveSheet`, which checks opening/closing the Contexts and Move Task modal sheets.
+4. Desktop and bridge:
+   - The Keychain token is now tied to the username: `token_account(base_url, username, workspace_id)`.
+   - `cargo fmt --all`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked` (144 tests) and `cargo build --release --workspace --locked` all pass.
 
-## Ревью коммитов Gemini: найденное и исправленное
+## Review of Gemini's commits: found and fixed
 
-- `a4b0ead`: исходные WidgetKit-файлы не входили в отдельный Widget Extension; добавлен target и embed. Completion виджета мог заявить успех без записи в core; исправлено. В `ContentView` ожидался `QuickActionSceneDelegate` как `EnvironmentObject`, который не передавался; заменён общим `QuickActionState`.
-- `d4e4095`: документация говорила «iOS 26+», но deployment target в проекте оставался 18.0; исправлено на 26.0.
-- Более ранние UI-коммиты оставили несколько кнопок action grid с пустыми обработчиками; они подключены и частично покрыты UI-тестом.
-- Документация обещала end-to-end шифрование, которого в текущем сервере нет; формулировка исправлена. Это остаётся отдельной будущей задачей.
+- `a4b0ead`: the original WidgetKit files were not part of a separate Widget Extension; a target and embedding were added. The widget's completion could report success without writing to core; fixed. `ContentView` expected `QuickActionSceneDelegate` as an `EnvironmentObject` that was never passed; it was replaced by a shared `QuickActionState`.
+- `d4e4095`: the documentation said "iOS 26+", but the project's deployment target stayed at 18.0; changed to 26.0.
+- Earlier UI commits left several action grid buttons with empty handlers; they are now connected and partly covered by a UI test.
+- The documentation promised end-to-end encryption that the current server does not have; the wording was fixed. This remains a separate future task.
 
-При просмотре S1/S2 было ошибочно предположено несовпадение поля `workspace_id` в ответе сервера; проверка показала, что HTTP-слой уже возвращает правильный `WorkspaceDto`. Лишняя правка отменена. Реальный сетевой Desktop-тест проходит.
+While reviewing S1/S2, a mismatch of the `workspace_id` field in the server response was wrongly assumed; checking showed that the HTTP layer already returns the correct `WorkspaceDto`. The unnecessary edit was reverted. The real network Desktop test passes.
 
-## Ограничения и среда
+## Limitations and environment
 
-- Физический iPhone 17 Pro в `devicectl` сейчас unavailable. Доступен iPhone 11 с iOS 18.7.1, который ниже целевой iOS 26; поэтому установку/ручной обход на подходящем телефоне не выполнить без появления устройства.
-- App Group для физической подписи может потребовать настройки capability/provisioning в Apple Developer; unsigned simulator build и тесты проходят.
-- S3 (конфликты, полная конвергенция всех desktop-метаданных, офлайн крайние случаи) ещё впереди. Текущий журнал операций покрывает задачи, контексты, флаги и сохранённые виды; не обещать полную синхронизацию dashboard/automation/formatting сущностей.
-- `docker` в этой среде не найден; Docker Compose не запускался. Сервер проверен через in-memory SQLite и HTTP integration tests.
+- The physical iPhone 17 Pro is currently unavailable in `devicectl`. An iPhone 11 with iOS 18.7.1 is available, which is below the target iOS 26; so installing/walking through on a suitable phone cannot be done until the device appears.
+- The App Group for physical signing may need the capability/provisioning set up in Apple Developer; the unsigned simulator build and tests pass.
+- S3 (conflicts, full convergence of all desktop metadata, offline edge cases) is still ahead. The current operation log covers tasks, contexts, flags and saved views; do not promise full synchronization of dashboard/automation/formatting entities.
+- `docker` was not found in this environment; Docker Compose was not run. The server was checked through in-memory SQLite and HTTP integration tests.
 
-Перед продолжением прочитать `ios/AGENTS.md`. Не использовать доступный iPhone 11 для установки iOS 26 сборки. Все изменения пока в одном общем рабочем дереве; не делать reset/clean.
+Before continuing, read `ios/AGENTS.md`. Do not use the available iPhone 11 to install the iOS 26 build. All changes are so far in one shared working tree; do not reset/clean.
