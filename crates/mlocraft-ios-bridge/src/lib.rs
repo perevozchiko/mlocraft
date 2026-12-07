@@ -353,6 +353,29 @@ unsafe fn error(out: *mut *mut c_char, message: &str) {
         *out = output(message);
     }
 }
+
+/// Runs the body of an exported function and turns a Rust panic into that
+/// function's failure value, with the message in `out_error`.
+///
+/// A panic must not unwind into Swift: crossing the C ABI it aborts the whole
+/// app. Workspace edits are applied to a copy (see `commit`), so a panic
+/// leaves the open workspace unchanged.
+fn guard<T>(on_panic: T, out_error: *mut *mut c_char, body: impl FnOnce() -> T) -> T {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(body)) {
+        Ok(value) => value,
+        Err(payload) => {
+            let message = payload
+                .downcast_ref::<&str>()
+                .map(|s| (*s).to_owned())
+                .or_else(|| payload.downcast_ref::<String>().cloned())
+                .unwrap_or_else(|| "unknown panic".to_owned());
+            // SAFETY: every exported function documents `out_error` as
+            // writable or null.
+            unsafe { error(out_error, &format!("internal error: {message}")) };
+            on_panic
+        }
+    }
+}
 fn date(year: i32, month: u32, day: u32) -> Result<NaiveDate, String> {
     NaiveDate::from_ymd_opt(year, month, day).ok_or_else(|| "invalid calendar date".into())
 }
