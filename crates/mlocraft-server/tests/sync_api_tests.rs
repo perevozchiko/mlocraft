@@ -821,3 +821,54 @@ async fn test_pushes_keep_only_the_latest_snapshots() {
     assert_eq!(snapshot.revision, latest);
     assert_eq!(snapshot.server_cursor, pushes);
 }
+
+/// Uploads a workspace whose JSON is larger than `bytes`.
+async fn upload_workspace_larger_than(app: &axum::Router, token: &str, bytes: usize) -> StatusCode {
+    let mut workspace = Workspace::new();
+    let task = workspace
+        .create_task(None, TaskKind::Task, "Long notes")
+        .unwrap();
+    workspace.set_notes(task, "x".repeat(bytes)).unwrap();
+    let (status, _) = send_json(
+        app,
+        "/api/v1/workspaces",
+        token,
+        serde_json::json!({"name": "Large", "initial_workspace": workspace}),
+    )
+    .await;
+    status
+}
+
+#[tokio::test]
+async fn test_large_workspace_uploads_are_accepted_up_to_the_limit() {
+    const MIB: usize = 1024 * 1024;
+    // axum's own default would refuse this upload.
+    let app = create_app(test_storage().await);
+    let (_, auth) = post_json(&app, "/api/v1/auth/register", new_credentials()).await;
+    let token = auth["token"].as_str().unwrap();
+    assert_eq!(
+        upload_workspace_larger_than(&app, token, 3 * MIB).await,
+        StatusCode::CREATED
+    );
+
+    // Requests other than workspace data keep the 2 MiB limit.
+    let (status, _) = post_json(
+        &app,
+        "/api/v1/auth/login",
+        serde_json::json!({"username": "owner", "password": "x".repeat(3 * MIB)}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+
+    let config = ServerConfig {
+        max_body_bytes: MIB,
+        ..ServerConfig::default()
+    };
+    let app = create_app_with_config(test_storage().await, config);
+    let (_, auth) = post_json(&app, "/api/v1/auth/register", new_credentials()).await;
+    let token = auth["token"].as_str().unwrap();
+    assert_eq!(
+        upload_workspace_larger_than(&app, token, 2 * MIB).await,
+        StatusCode::PAYLOAD_TOO_LARGE
+    );
+}

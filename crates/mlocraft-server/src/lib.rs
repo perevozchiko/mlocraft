@@ -8,7 +8,7 @@ pub mod throttle;
 
 use auth::AuthContext;
 use axum::{
-    extract::FromRef,
+    extract::{DefaultBodyLimit, FromRef},
     routing::{delete, get, post},
     Router,
 };
@@ -39,6 +39,7 @@ pub fn create_app_with_config(storage: DynStorage, config: ServerConfig) -> Rout
         config.login_max_failures,
         config.login_lockout,
     ));
+    let max_body_bytes = config.max_body_bytes;
     let state = AppState {
         storage,
         sync_service,
@@ -48,16 +49,9 @@ pub fn create_app_with_config(storage: DynStorage, config: ServerConfig) -> Rout
         login_throttle,
     };
 
-    Router::new()
-        .route("/health", get(handlers::health_check))
-        .route("/api/v1/auth/register", post(handlers::register))
-        .route("/api/v1/auth/login", post(handlers::login))
-        .route("/api/v1/devices/pair", post(handlers::pair_device))
-        .route("/api/v1/devices", get(handlers::list_devices))
-        .route(
-            "/api/v1/devices/{device_id}",
-            delete(handlers::revoke_device),
-        )
+    // Workspace uploads and pushes may be large; every other request keeps
+    // axum's default limit. These routes authenticate before reading the body.
+    let workspace_routes = Router::new()
         .route(
             "/api/v1/workspaces",
             get(handlers::list_workspaces).post(handlers::create_workspace),
@@ -74,6 +68,19 @@ pub fn create_app_with_config(storage: DynStorage, config: ServerConfig) -> Rout
             "/api/v1/workspaces/{workspace_id}/pull",
             get(handlers::pull_operations),
         )
+        .layer(DefaultBodyLimit::max(max_body_bytes));
+
+    Router::new()
+        .route("/health", get(handlers::health_check))
+        .route("/api/v1/auth/register", post(handlers::register))
+        .route("/api/v1/auth/login", post(handlers::login))
+        .route("/api/v1/devices/pair", post(handlers::pair_device))
+        .route("/api/v1/devices", get(handlers::list_devices))
+        .route(
+            "/api/v1/devices/{device_id}",
+            delete(handlers::revoke_device),
+        )
+        .merge(workspace_routes)
         .layer(TraceLayer::new_for_http())
         .with_state(state)
 }

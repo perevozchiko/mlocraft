@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 const DAY_SECS: u64 = 24 * 60 * 60;
+const MIB: usize = 1024 * 1024;
 
 /// Who may create an account through `POST /api/v1/auth/register`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -38,6 +39,10 @@ pub struct ServerConfig {
     pub login_lockout: Duration,
     /// A device token stops working after this long without any request.
     pub token_idle_timeout: Duration,
+    /// Largest accepted body of a workspace upload or push. The first upload
+    /// sends the whole workspace in one request. Other requests keep axum's
+    /// default limit of 2 MiB.
+    pub max_body_bytes: usize,
 }
 
 impl Default for ServerConfig {
@@ -47,6 +52,7 @@ impl Default for ServerConfig {
             login_max_failures: 5,
             login_lockout: Duration::from_secs(15 * 60),
             token_idle_timeout: Duration::from_secs(90 * DAY_SECS),
+            max_body_bytes: 64 * MIB,
         }
     }
 }
@@ -73,6 +79,12 @@ impl ServerConfig {
         }
         if let Some(days) = positive_number("MLOCRAFT_TOKEN_IDLE_DAYS")? {
             config.token_idle_timeout = Duration::from_secs(days.saturating_mul(DAY_SECS));
+        }
+        if let Some(mib) = positive_number("MLOCRAFT_MAX_BODY_MB")? {
+            config.max_body_bytes = usize::try_from(mib)
+                .ok()
+                .and_then(|mib| mib.checked_mul(MIB))
+                .ok_or_else(|| "MLOCRAFT_MAX_BODY_MB is too large".to_string())?;
         }
         Ok(config)
     }
