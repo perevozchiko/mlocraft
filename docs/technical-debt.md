@@ -1,12 +1,12 @@
 # Technical debt
 
-Updated: 2026-10-23.
+Updated: 2026-12-07.
 
 ## Development context and prioritization
 
 MLoCraft is experimental and remains in early development and testing. Synchronization is unfinished and is not an actively used, completed feature; PostgreSQL support may not be needed yet. Continue prototype development and preserve the completed Rust and Swift architectural refactoring.
 
-This is the single tracker for the five findings from the independent post-refactoring audit. No regression introduced by the refactoring was confirmed. H1, H2, M1, and M2 are inherited functional defects; L1 is an architectural concern, not a confirmed functional defect.
+This is the single tracker for known defects: the five findings from the independent post-refactoring audit and the [findings of the 2026-12-07 synchronization review](#synchronization-review-2026-12-07). No regression introduced by the refactoring was confirmed. H1, H2, M1, and M2 are inherited functional defects; L1 is an architectural concern, not a confirmed functional defect.
 
 Original severity describes potential impact. Current priority and implementation triggers reflect the present development stage. The audit recommended changes before unconditional merge approval; the current project decision is to defer the feature-specific work below. These entries do not block unrelated prototype development or require undoing the refactoring. Resolve each defect before the relevant operational milestone. An **Open** entry records outstanding work without authorizing an immediate fix; a **Deferred** entry waits for its stated trigger. Update these entries rather than creating duplicate trackers.
 
@@ -135,3 +135,27 @@ The original independent audit report, with its reproduction details and verific
 **Recommended future work:** Preserve the current architecture and narrow interfaces locally where they protect a specific invariant or improve testing. Prefer explicit dependencies and focused read inputs/action methods when useful; existing `TaskRowData` and `EditorSnapshot` provide examples.
 
 **Required regression tests:** Preserve affected task-row rendering/interactions, selection, tab/profile restoration, and undo/redo behavior when changing a boundary. Add focused tests for the actual behavior or invariant being isolated; avoid tests that merely mirror module layout.
+
+## Synchronization review (2026-12-07)
+
+A code review of the sync server, the core sync logic, the iOS bridge and both sync clients after H1–M2 were resolved. Each resolved entry was fixed in its own commit with regression tests; the commit messages carry the details.
+
+| Stable ID | Finding | Status | Resolution or trigger |
+| --- | --- | --- | --- |
+| R1 | A local operation the server rejects stops the device from pulling, on every later sync | Resolved | Clients pull after a rejection and report it; rejected operations stay queued |
+| R2 | A pulled operation that fails to apply locally refuses the whole page, on every later sync | Resolved | `Workspace::apply_remote_operations` skips it, marks it applied and reports it |
+| R3 | The server keeps a full snapshot per push forever | Resolved | Only the last `SNAPSHOTS_KEPT` (3) snapshots are kept |
+| R4 | `sync_state.applied_operation_ids` grows by one ID per operation, in local files and every server snapshot | Open | See below |
+| R5 | Workspace uploads over axum's 2 MiB default are refused | Resolved | Workspace routes accept `MLOCRAFT_MAX_BODY_MB` (64 MiB) |
+| R6 | Each client connection leaves a "Web/API Session" device with a live token | Resolved | Register and login issue the token of the given `device_id` |
+| R7 | Damaged stored UUIDs and times read as nil UUID and the current time | Resolved | `StorageError::Corrupt` |
+| R8 | No graceful shutdown; the container runs as root | Resolved | SIGTERM handling; unprivileged `mlocraft` user |
+| R9 | `requires_snapshot` is always false; the operation log is never compacted | Open | See below |
+| R10 | One server-wide push lock | Resolved | One lock per workspace |
+
+The iOS parts of R1 and R6 compile and their XCTests were written, but they were not run: the simulator runtime on the development machine needed Xcode's first-launch install. The R8 Docker image was not rebuilt.
+
+**R4: applied operation IDs.** The set makes applying a pulled operation idempotent. A device needs an ID only while the operation can still be pulled again: its own pushed operations until the next pull passes them, and operations above its cursor. IDs at or below a cursor every device has passed are dead weight, but the server does not know the cursors of devices, and a device joining from a snapshot uses the snapshot's set to skip its own pending operations. Bounding the set needs a decision on that protocol, for example storing the cursor with each ID and dropping those below the device's own cursor once its queue is empty. Trigger: workspace files or snapshots grow noticeably, or before long-term multi-device use.
+
+**R9: snapshot fallback and log compaction.** Clients already handle `requires_snapshot`, but the server never sets it and keeps every operation. Compaction would delete operations below the oldest kept snapshot and answer pulls from before it with `requires_snapshot`. Trigger: the operations table becomes large. It interacts with R4 (the snapshot path relies on the applied set).
+
