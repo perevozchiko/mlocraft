@@ -592,6 +592,85 @@ final class WorkspaceSnapshotTests: XCTestCase {
                              "the edit made during the upload was acknowledged without being sent")
     }
 
+    /// A local change the server rejects stays queued, but must not stop the
+    /// device from receiving changes made on other devices.
+    @MainActor
+    func testRejectedLocalChangesDoNotStopPullingRemoteChanges() async throws {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let store = WorkspaceStore(fileURL: tempDir.appendingPathComponent("workspace.json"))
+        XCTAssertTrue(store.create(title: "Rejected by the server", kind: .task))
+
+        do {
+            try SyncCredentials.save(url: URL(string: "https://sync.example.com")!, token: "device-token")
+        } catch {
+            throw XCTSkip("Keychain is unavailable in this test host")
+        }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [SyncMockURLProtocol.self]
+        let session = URLSession(configuration: configuration)
+        defer {
+            session.invalidateAndCancel()
+            SyncMockURLProtocol.handler = nil
+            SyncCredentials.clear()
+        }
+        let remoteTaskID = UUID().uuidString.lowercased()
+        SyncMockURLProtocol.handler = { request in
+            func reply(_ json: String) -> (HTTPURLResponse, Data) {
+                let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil,
+                                               headerFields: ["Content-Type": "application/json"])!
+                return (response, Data(json.utf8))
+            }
+            if request.url?.path.hasSuffix("/push") == true {
+                var body = Data()
+                if let stream = request.httpBodyStream {
+                    stream.open()
+                    defer { stream.close() }
+                    var buffer = [UInt8](repeating: 0, count: 4096)
+                    while stream.hasBytesAvailable {
+                        let count = stream.read(&buffer, maxLength: buffer.count)
+                        if count <= 0 { break }
+                        body.append(contentsOf: buffer.prefix(count))
+                    }
+                }
+                let push = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
+                let ids = (push?["operations"] as? [[String: Any]] ?? []).compactMap { $0["op_id"] as? String }
+                let rejected = String(decoding: try! JSONSerialization.data(withJSONObject: ids), as: UTF8.self)
+                return reply(#"{"server_cursor":0,"applied_op_ids":[],"rejected_op_ids":"# + rejected + "}")
+            }
+            if request.url?.path.hasSuffix("/pull") == true {
+                return reply("""
+                {"server_cursor":1,"has_more":false,"requires_snapshot":false,"operations":[{
+                  "op_id":"\(UUID().uuidString.lowercased())",
+                  "device_id":"\(UUID().uuidString.lowercased())",
+                  "timestamp":"2026-12-07T10:00:00","lamport_clock":1,
+                  "command":{"CreateTask":{"task_uuid":"\(remoteTaskID)","parent_uuid":null,
+                    "kind":"task","title":"Made on another device","initial_dates":null,
+                    "contexts":[],"flag_uuid":null}}}]}
+                """)
+            }
+            return reply("[]")
+        }
+        store.makeSyncTransport = { try SyncTransport($0, session: session) }
+
+        await store.syncNow()
+
+        XCTAssertTrue(store.snapshot.tasks.contains { $0.title == "Made on another device" },
+                      "changes from other devices were not pulled after a rejection")
+        XCTAssertEqual(store.syncStatus, "Synced with warnings")
+        XCTAssertTrue(store.errorMessage?.contains("rejected") == true)
+        XCTAssertGreaterThan(store.syncPendingCount, 0, "rejected changes must stay queued")
+    }
+
+    func testSyncWarningDescribesRejectedAndSkippedChanges() {
+        XCTAssertNil(WorkspaceStore.syncWarning(rejected: 0, skipped: 0))
+        XCTAssertEqual(WorkspaceStore.syncWarning(rejected: 1, skipped: 0),
+                       "The server rejected 1 local change. It remains queued on this device.")
+        XCTAssertEqual(WorkspaceStore.syncWarning(rejected: 0, skipped: 2),
+                       "2 changes from other devices could not be applied here and were skipped.")
+    }
+
     @MainActor
     func testStoreCreateStarTrashUndo() throws {
         let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

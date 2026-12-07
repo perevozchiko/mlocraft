@@ -874,6 +874,8 @@ final class WorkspaceStore: ObservableObject {
         syncIsRunning = true
         syncStatus = "Syncing…"
         defer { syncIsRunning = false }
+        var rejectedCount = 0
+        var skippedCount: UInt64 = 0
         do {
             try reloadFromDiskIfChanged()
             let transport = try makeSyncTransport(url)
@@ -888,9 +890,9 @@ final class WorkspaceStore: ObservableObject {
                 ]))
                 let applied = response["applied_op_ids"] as? [String] ?? []
                 try acknowledgeSyncOperations(applied, cursor: info.server_cursor)
-                if let rejected = response["rejected_op_ids"] as? [String], !rejected.isEmpty {
-                    throw SyncFailure.server("The server rejected \(rejected.count) local changes. They remain queued on this device.")
-                }
+                // Rejected changes stay queued, but must not stop this device from
+                // receiving the changes of other devices: pull anyway and report them.
+                rejectedCount = (response["rejected_op_ids"] as? [String])?.count ?? 0
             }
             info = try readSyncInfo()
             var cursor = info.server_cursor
@@ -910,21 +912,43 @@ final class WorkspaceStore: ObservableObject {
                 guard !hasMore || !operations.isEmpty else { throw SyncFailure.invalidResponse }
                 let json = String(decoding: try JSONSerialization.data(withJSONObject: operations), as: UTF8.self)
                 var rawError: UnsafeMutablePointer<CChar>?
+                var skipped: UInt64 = 0
                 try reloadFromDiskIfChanged()
-                guard let handle, json.withCString({ mlocraft_apply_remote_operations(handle, $0, nextCursor, &rawError) }) else {
+                guard let handle, json.withCString({ mlocraft_apply_remote_operations(handle, $0, nextCursor, &skipped, &rawError) }) else {
                     throw bridgeError(rawError)
                 }
+                skippedCount += skipped
                 cursor = nextCursor
                 if !hasMore { break }
             }
             try refresh()
             syncLastRun = .now
             syncStatus = "Up to date"
+            if let warning = Self.syncWarning(rejected: rejectedCount, skipped: skippedCount) {
+                syncStatus = "Synced with warnings"
+                errorMessage = warning
+            }
             await loadSyncDevices()
         } catch {
             syncStatus = "Sync failed"
             errorMessage = error.localizedDescription
         }
+    }
+
+    /// Describes changes a sync could not exchange, or nil when there were none.
+    nonisolated static func syncWarning(rejected: Int, skipped: UInt64) -> String? {
+        var parts: [String] = []
+        if rejected > 0 {
+            parts.append(rejected == 1
+                ? "The server rejected 1 local change. It remains queued on this device."
+                : "The server rejected \(rejected) local changes. They remain queued on this device.")
+        }
+        if skipped > 0 {
+            parts.append(skipped == 1
+                ? "1 change from another device could not be applied here and was skipped."
+                : "\(skipped) changes from other devices could not be applied here and were skipped.")
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " ")
     }
 
     func loadSyncDevices() async {

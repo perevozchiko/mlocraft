@@ -346,3 +346,84 @@ fn diff_replay_creates_referenced_entities_before_assignments() {
     assert!(copied_context.includes.contains(&included.id));
     replica.validate().unwrap();
 }
+
+#[test]
+fn a_failing_pulled_operation_is_skipped_and_the_rest_apply() {
+    let mut replica = Workspace::new();
+    let local_inbox = replica.ensure_inbox();
+    let local_inbox_uuid = replica.tasks[&local_inbox].uuid;
+
+    let remote_device = Uuid::new_v4();
+    let op = |lamport_clock, command| OperationRecord {
+        op_id: Uuid::new_v4(),
+        device_id: remote_device,
+        timestamp: chrono::Utc::now().naive_utc(),
+        lamport_clock,
+        command,
+    };
+    let before = op(
+        1,
+        WorkspaceCommand::CreateTask {
+            task_uuid: Uuid::new_v4(),
+            parent_uuid: None,
+            kind: TaskKind::Task,
+            title: "Before".into(),
+            initial_dates: None,
+            contexts: Vec::new(),
+            flag_uuid: None,
+        },
+    );
+    // Another Inbox identity: this workspace cannot apply it.
+    let failing = op(
+        2,
+        WorkspaceCommand::EnsureInbox {
+            task_uuid: Uuid::new_v4(),
+        },
+    );
+    let after_uuid = Uuid::new_v4();
+    let after = op(
+        3,
+        WorkspaceCommand::CreateTask {
+            task_uuid: after_uuid,
+            parent_uuid: None,
+            kind: TaskKind::Task,
+            title: "After".into(),
+            initial_dates: None,
+            contexts: Vec::new(),
+            flag_uuid: None,
+        },
+    );
+    let page = vec![before.clone(), failing.clone(), after.clone()];
+
+    let skipped = replica.apply_remote_operations(&page);
+    assert_eq!(skipped.len(), 1);
+    assert_eq!(skipped[0].op_id, failing.op_id);
+    assert!(matches!(skipped[0].error, CoreError::CorruptData(_)));
+    assert!(replica.task_id_by_uuid(after_uuid).is_some());
+    assert_eq!(
+        replica.tasks[&replica.inbox_id().unwrap()].uuid,
+        local_inbox_uuid
+    );
+    for op in &page {
+        assert!(replica.is_operation_applied(&op.op_id));
+    }
+    replica.validate().unwrap();
+
+    // Pulling the same page again changes nothing and reports nothing.
+    let tasks = replica.tasks.len();
+    assert!(replica.apply_remote_operations(&page).is_empty());
+    assert_eq!(replica.tasks.len(), tasks);
+}
+
+#[test]
+fn pulled_operations_that_all_apply_report_nothing() {
+    let mut source = Workspace::new();
+    let baseline = source.clone();
+    source.create_task(None, TaskKind::Task, "Shared").unwrap();
+    let operations = source.record_diff_operations(&baseline);
+
+    let mut replica = baseline;
+    replica.set_device_id(Uuid::new_v4());
+    assert!(replica.apply_remote_operations(&operations).is_empty());
+    assert_eq!(replica.tasks.len(), source.tasks.len());
+}

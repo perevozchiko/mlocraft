@@ -60,6 +60,8 @@ pub struct Bootstrap {
 
 pub struct SyncDelta {
     pub acknowledged: Vec<Uuid>,
+    /// Local operations the server rejected. They stay queued.
+    pub rejected: Vec<Uuid>,
     pub operations: Vec<OperationRecord>,
     pub cursor: u64,
     pub snapshot: Option<Workspace>,
@@ -198,6 +200,7 @@ impl SyncClient {
     pub fn sync(&self, token: &str, local: &Workspace) -> Result<SyncDelta, String> {
         let prefix = format!("/api/v1/workspaces/{}", local.workspace_id());
         let mut acknowledged = Vec::new();
+        let mut rejected = Vec::new();
         if !local.pending_operations().is_empty() {
             let response: PushResponse = self.post(
                 &format!("{prefix}/push"),
@@ -209,12 +212,9 @@ impl SyncClient {
                 },
             )?;
             acknowledged = response.applied_op_ids;
-            if !response.rejected_op_ids.is_empty() {
-                return Err(format!(
-                    "Server rejected {} local changes; they remain queued",
-                    response.rejected_op_ids.len()
-                ));
-            }
+            // Rejected changes stay queued, but must not stop this device from
+            // receiving the changes of other devices: pull anyway and report them.
+            rejected = response.rejected_op_ids;
         }
         let mut cursor = local.server_cursor();
         let mut operations = Vec::new();
@@ -227,6 +227,7 @@ impl SyncClient {
                 snap.workspace.set_server_cursor(snap.server_cursor);
                 return Ok(SyncDelta {
                     acknowledged,
+                    rejected,
                     operations: vec![],
                     cursor: snap.server_cursor,
                     snapshot: Some(snap.workspace),
@@ -247,10 +248,35 @@ impl SyncClient {
         }
         Ok(SyncDelta {
             acknowledged,
+            rejected,
             operations,
             cursor,
             snapshot: None,
         })
+    }
+}
+
+/// Status line after a sync, naming changes that could not be exchanged.
+pub fn status_after_sync(rejected: usize, skipped: usize) -> String {
+    let mut parts = Vec::new();
+    if rejected > 0 {
+        parts.push(if rejected == 1 {
+            "the server rejected 1 local change; it remains queued".to_string()
+        } else {
+            format!("the server rejected {rejected} local changes; they remain queued")
+        });
+    }
+    if skipped > 0 {
+        parts.push(if skipped == 1 {
+            "1 change from another device could not be applied and was skipped".to_string()
+        } else {
+            format!("{skipped} changes from other devices could not be applied and were skipped")
+        });
+    }
+    if parts.is_empty() {
+        "Up to date".into()
+    } else {
+        format!("Synced with warnings: {}", parts.join("; "))
     }
 }
 
@@ -366,5 +392,84 @@ mod tests {
             "Edited on Desktop B"
         );
         server.abort();
+    }
+
+    #[test]
+    fn rejected_local_changes_do_not_stop_pulling_remote_changes() {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let storage = runtime.block_on(SqliteStorage::connect_memory()).unwrap();
+        let app = create_app(Arc::new(storage));
+        let listener = runtime
+            .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
+            .unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = runtime.spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let client = SyncClient::new(&format!("http://{address}")).unwrap();
+
+        let mut first = Workspace::new();
+        first.ensure_inbox();
+        let first_bootstrap = client
+            .connect("sync_test", "a-long-test-password", true, &first)
+            .unwrap();
+        first.acknowledge_operations_up_to(&first_bootstrap.acknowledged, first.server_cursor());
+
+        let mut second = client
+            .connect(
+                "sync_test",
+                "a-long-test-password",
+                false,
+                &Workspace::new(),
+            )
+            .unwrap();
+        let second_token = second.token.clone();
+        let mut second_ws = second.workspace.take().expect("server snapshot");
+        // An operation the server cannot apply: another Inbox identity.
+        let bad = OperationRecord {
+            op_id: Uuid::new_v4(),
+            device_id: second_ws.device_id(),
+            timestamp: chrono::Utc::now().naive_utc(),
+            lamport_clock: second_ws.lamport_clock() + 1,
+            command: WorkspaceCommand::EnsureInbox {
+                task_uuid: Uuid::new_v4(),
+            },
+        };
+        second_ws.sync_state.pending_operations.push(bad.clone());
+
+        let task_uuid = Uuid::new_v4();
+        first
+            .apply_command(WorkspaceCommand::CreateTask {
+                task_uuid,
+                parent_uuid: None,
+                kind: TaskKind::Task,
+                title: "From Desktop A".into(),
+                initial_dates: None,
+                contexts: vec![],
+                flag_uuid: None,
+            })
+            .unwrap();
+        client.sync(&first_bootstrap.token, &first).unwrap();
+
+        let delta = client.sync(&second_token, &second_ws).unwrap();
+        assert_eq!(delta.rejected, vec![bad.op_id]);
+        assert!(delta.acknowledged.is_empty());
+        assert!(
+            delta.operations.iter().any(|op| matches!(
+                op.command,
+                WorkspaceCommand::CreateTask { task_uuid: uuid, .. } if uuid == task_uuid
+            )),
+            "changes from other devices were not pulled after a rejection"
+        );
+        assert!(status_after_sync(delta.rejected.len(), 0).contains("rejected 1 local change"));
+        server.abort();
+    }
+
+    #[test]
+    fn sync_status_names_rejected_and_skipped_changes() {
+        assert_eq!(status_after_sync(0, 0), "Up to date");
+        assert_eq!(
+            status_after_sync(2, 1),
+            "Synced with warnings: the server rejected 2 local changes; they remain queued; \
+             1 change from another device could not be applied and was skipped"
+        );
     }
 }

@@ -199,12 +199,7 @@ impl DesktopApp {
                 };
                 candidate
                     .acknowledge_operations_up_to(&delta.acknowledged, candidate.server_cursor());
-                for operation in &delta.operations {
-                    if let Err(error) = candidate.apply_remote_operation(operation) {
-                        self.sync_status = format!("Could not apply remote change: {error}");
-                        return;
-                    }
-                }
+                let skipped = candidate.apply_remote_operations(&delta.operations);
                 candidate.set_server_cursor(delta.cursor);
                 if let Err(error) = candidate
                     .validate()
@@ -217,7 +212,7 @@ impl DesktopApp {
                 self.persisted_baseline = self.workspace.clone();
                 self.undo_baseline = self.workspace.clone();
                 self.undo_history = UndoHistory::default();
-                self.sync_status = "Up to date".into();
+                self.sync_status = sync::status_after_sync(delta.rejected.len(), skipped.len());
             }
         }
     }

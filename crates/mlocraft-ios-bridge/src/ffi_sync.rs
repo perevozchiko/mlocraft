@@ -93,13 +93,19 @@ pub unsafe extern "C" fn mlocraft_acknowledge_operations(
     })
 }
 
+/// Applies a page of pulled operations and advances the cursor. An operation
+/// that cannot be applied here is skipped, so the page is not pulled again and
+/// again; the number skipped is written to `out_skipped`.
+///
 /// # Safety
-/// `handle` is exclusively accessed; `operations_json` is a valid C string; `out_error` is writable or null.
+/// `handle` is exclusively accessed; `operations_json` is a valid C string;
+/// `out_skipped` and `out_error` are writable or null.
 #[no_mangle]
 pub unsafe extern "C" fn mlocraft_apply_remote_operations(
     handle: *mut Handle,
     operations_json: *const c_char,
     server_cursor: u64,
+    out_skipped: *mut u64,
     out_error: *mut *mut c_char,
 ) -> bool {
     guard(false, out_error, || {
@@ -109,11 +115,7 @@ pub unsafe extern "C" fn mlocraft_apply_remote_operations(
             let ops: Vec<OperationRecord> =
                 serde_json::from_str(&json_str).map_err(|e| e.to_string())?;
             let mut candidate = handle.workspace.clone();
-            for op in &ops {
-                candidate
-                    .apply_remote_operation(op)
-                    .map_err(|e| e.to_string())?;
-            }
+            let skipped = candidate.apply_remote_operations(&ops);
             if server_cursor > candidate.server_cursor() {
                 candidate.set_server_cursor(server_cursor);
             }
@@ -123,10 +125,15 @@ pub unsafe extern "C" fn mlocraft_apply_remote_operations(
                 .map_err(|e| e.to_string())?;
             handle.workspace = candidate;
             handle.history = UndoHistory::default();
-            Ok::<(), String>(())
+            Ok::<u64, String>(skipped.len() as u64)
         })();
         match result {
-            Ok(()) => true,
+            Ok(skipped) => {
+                if let Some(out) = out_skipped.as_mut() {
+                    *out = skipped;
+                }
+                true
+            }
             Err(err) => {
                 error(out_error, &err);
                 false
@@ -180,14 +187,10 @@ pub unsafe extern "C" fn mlocraft_replace_snapshot(
             new_ws.set_device_id(local_device_id);
             new_ws.set_server_cursor(server_cursor);
 
-            // Re-apply any local pending operations that haven't been applied in the snapshot
-            for op in &local_pending {
-                if !new_ws.is_operation_applied(&op.op_id) {
-                    new_ws
-                        .apply_remote_operation(op)
-                        .map_err(|e| e.to_string())?;
-                }
-            }
+            // Re-apply the local pending operations the snapshot does not contain.
+            // One that no longer applies to the snapshot stays queued; the server
+            // decides on it when it is pushed.
+            new_ws.apply_remote_operations(&local_pending);
             new_ws.sync_state.pending_operations = local_pending;
 
             new_ws.validate().map_err(|e| e.to_string())?;

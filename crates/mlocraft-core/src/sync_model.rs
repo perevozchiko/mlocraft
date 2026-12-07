@@ -9,6 +9,13 @@ pub struct OperationRecord {
     pub command: WorkspaceCommand,
 }
 
+/// A pulled operation that could not be applied to this workspace.
+#[derive(Debug)]
+pub struct SkippedOperation {
+    pub op_id: Uuid,
+    pub error: CoreError,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SyncState {
     #[serde(default)]

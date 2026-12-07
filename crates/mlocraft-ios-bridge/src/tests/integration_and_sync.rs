@@ -229,12 +229,15 @@ fn sync_c_abi_lifecycle_round_trip() {
 
         // Apply the operation from Device A to Device B
         let ops_to_apply = CString::new(serde_json::to_string(&pending_ops).unwrap()).unwrap();
+        let mut skipped = u64::MAX;
         assert!(mlocraft_apply_remote_operations(
             handle_b,
             ops_to_apply.as_ptr(),
             2,
+            &mut skipped,
             &mut err
         ));
+        assert_eq!(skipped, 0);
 
         // Verify Device B now has the task in snapshot
         let snap_ptr = mlocraft_snapshot(handle_b, 2026, 10, 21, &mut err);
@@ -470,6 +473,66 @@ fn test_create_task_root_and_sibling_ordering() {
         assert_eq!(handle.workspace.tasks.len(), task_count_before);
         mlocraft_string_free(duplicate_error);
     }
+
+    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_file(format!("{}.bak", path.display()));
+}
+
+#[test]
+fn a_pulled_operation_that_cannot_apply_is_skipped_and_the_cursor_advances() {
+    let path = std::env::temp_dir().join(format!("mlocraft-skip-pulled-{}.json", Uuid::new_v4()));
+    let mut workspace = Workspace::new();
+    workspace.ensure_inbox();
+    let mut handle = Handle {
+        path: path.clone(),
+        workspace,
+        history: UndoHistory::default(),
+    };
+
+    let remote_device = Uuid::new_v4();
+    let created = Uuid::new_v4();
+    let page = vec![
+        // Another Inbox identity: this workspace cannot apply it.
+        OperationRecord {
+            op_id: Uuid::new_v4(),
+            device_id: remote_device,
+            timestamp: chrono::Utc::now().naive_utc(),
+            lamport_clock: 1,
+            command: mlocraft_core::WorkspaceCommand::EnsureInbox {
+                task_uuid: Uuid::new_v4(),
+            },
+        },
+        OperationRecord {
+            op_id: Uuid::new_v4(),
+            device_id: remote_device,
+            timestamp: chrono::Utc::now().naive_utc(),
+            lamport_clock: 2,
+            command: mlocraft_core::WorkspaceCommand::CreateTask {
+                task_uuid: created,
+                parent_uuid: None,
+                kind: TaskKind::Task,
+                title: "Pulled after the bad one".into(),
+                initial_dates: None,
+                contexts: Vec::new(),
+                flag_uuid: None,
+            },
+        },
+    ];
+    let json = CString::new(serde_json::to_string(&page).unwrap()).unwrap();
+    let mut skipped = 0;
+    let mut err = std::ptr::null_mut();
+    let ok = unsafe {
+        mlocraft_apply_remote_operations(&mut handle, json.as_ptr(), 7, &mut skipped, &mut err)
+    };
+    assert!(ok, "the page must apply even with a failing operation");
+    assert!(err.is_null());
+    assert_eq!(skipped, 1);
+    assert_eq!(handle.workspace.server_cursor(), 7);
+    assert!(handle.workspace.task_id_by_uuid(created).is_some());
+
+    let reopened = Workspace::load_json(&path).unwrap();
+    assert_eq!(reopened.server_cursor(), 7);
+    assert!(reopened.task_id_by_uuid(created).is_some());
 
     let _ = std::fs::remove_file(&path);
     let _ = std::fs::remove_file(format!("{}.bak", path.display()));

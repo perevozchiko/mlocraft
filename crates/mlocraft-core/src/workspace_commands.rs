@@ -1,6 +1,42 @@
 use super::*;
 
 impl Workspace {
+    /// Applies operations pulled from the server, in order.
+    ///
+    /// The server has already accepted every pulled operation, so one that
+    /// fails here must not stop the rest: the client would then pull the same
+    /// page again and fail on it forever. Each failing operation is skipped,
+    /// leaving the workspace as it was before it, and is marked as applied so a
+    /// repeated pull does not try it again. The workspace stays valid.
+    pub fn apply_remote_operations(&mut self, ops: &[OperationRecord]) -> Vec<SkippedOperation> {
+        // Usual case: every operation applies. Try the whole page on one copy.
+        let mut all = self.clone();
+        if ops.iter().all(|op| all.apply_remote_operation(op).is_ok()) && all.validate().is_ok() {
+            *self = all;
+            return Vec::new();
+        }
+
+        // Some operation fails: apply one at a time and skip the failing ones.
+        let mut skipped = Vec::new();
+        for op in ops {
+            let mut candidate = self.clone();
+            match candidate
+                .apply_remote_operation(op)
+                .and_then(|_| candidate.validate())
+            {
+                Ok(()) => *self = candidate,
+                Err(error) => {
+                    self.sync_state.applied_operation_ids.insert(op.op_id);
+                    skipped.push(SkippedOperation {
+                        op_id: op.op_id,
+                        error,
+                    });
+                }
+            }
+        }
+        skipped
+    }
+
     /// Applies a remote operation from another device or server, enforcing idempotency.
     /// Returns `Ok(true)` if applied, or `Ok(false)` if already seen.
     pub fn apply_remote_operation(&mut self, op: &OperationRecord) -> Result<bool, CoreError> {
