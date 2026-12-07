@@ -258,7 +258,7 @@ impl Workspace {
                 .filter_map(|c| id_map.get(c).copied())
                 .collect();
             let new_title = if old_id == id {
-                format!("{} (копия)", old_task.title)
+                format!("{} (copy)", old_task.title)
             } else {
                 old_task.title
             };

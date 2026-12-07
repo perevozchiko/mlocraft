@@ -383,7 +383,7 @@ fn duplicate_task_deep_copies_subtree_and_remaps_internal_dependencies() {
     workspace.add_dependency(t2, ext).unwrap();
 
     let clone_id = workspace.duplicate_task(proj).unwrap();
-    assert_eq!(workspace.tasks[&clone_id].title, "Template (копия)");
+    assert_eq!(workspace.tasks[&clone_id].title, "Template (copy)");
     assert_eq!(workspace.roots, vec![ext, proj, clone_id]);
 
     let clone_children = &workspace.tasks[&clone_id].children;

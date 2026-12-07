@@ -352,8 +352,8 @@ fn test_batch_operations_lifecycle_and_mutations() {
     // 7. Batch duplicate
     let dupes = ws.batch_duplicate(&[t1, t3]).unwrap();
     assert_eq!(dupes.len(), 2);
-    assert_eq!(ws.tasks.get(&dupes[0]).unwrap().title, "Task 1 (копия)");
-    assert_eq!(ws.tasks.get(&dupes[1]).unwrap().title, "Task 3 (копия)");
+    assert_eq!(ws.tasks.get(&dupes[0]).unwrap().title, "Task 1 (copy)");
+    assert_eq!(ws.tasks.get(&dupes[1]).unwrap().title, "Task 3 (copy)");
 
     // 8. Batch complete and reopen
     let _ = ws.batch_complete(&[t1, t2, t3], today).unwrap();

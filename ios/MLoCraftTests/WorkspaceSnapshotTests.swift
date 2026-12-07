@@ -811,7 +811,7 @@ final class WorkspaceSnapshotTests: XCTestCase {
             XCTFail("Duplicate task not found")
             return
         }
-        XCTAssertEqual(dup.title, "Source Task (копия)")
+        XCTAssertEqual(dup.title, "Source Task (copy)")
 
         store.copyToClipboard(source)
         XCTAssertEqual(store.clipboard?.mode, .copy)
