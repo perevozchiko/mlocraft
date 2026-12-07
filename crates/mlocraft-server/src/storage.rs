@@ -45,6 +45,8 @@ pub trait Storage: Send + Sync + 'static {
         workspace_id: Uuid,
     ) -> Result<Option<SnapshotRecord>, StorageError>;
     async fn save_snapshot(&self, snapshot: &SnapshotRecord) -> Result<(), StorageError>;
+    /// Revisions of the stored snapshots of a workspace, oldest first.
+    async fn list_snapshot_revisions(&self, workspace_id: Uuid) -> Result<Vec<u64>, StorageError>;
 
     async fn append_operation(&self, op: &OperationEntry) -> Result<(), StorageError>;
     async fn commit_sync_batch(
@@ -63,6 +65,11 @@ pub trait Storage: Send + Sync + 'static {
 }
 
 pub type DynStorage = Arc<dyn Storage>;
+
+/// Snapshots kept per workspace. Each push that changes a workspace stores a
+/// full copy of it; only the latest is read, so older ones are deleted when a
+/// new one is committed.
+pub const SNAPSHOTS_KEPT: u64 = 3;
 
 mod postgres;
 mod sqlite;

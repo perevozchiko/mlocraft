@@ -740,3 +740,84 @@ async fn test_other_accounts_workspace_looks_missing() {
         StatusCode::NOT_FOUND
     );
 }
+
+async fn send_json(app: &axum::Router, uri: &str, token: &str, body: Value) -> (StatusCode, Value) {
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri(uri)
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(serde_json::to_vec(&body).unwrap()))
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    let status = resp.status();
+    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+#[tokio::test]
+async fn test_pushes_keep_only_the_latest_snapshots() {
+    use mlocraft_server::storage::SNAPSHOTS_KEPT;
+    let storage = test_storage().await;
+    let app = create_app(storage.clone());
+    let (_, auth) = post_json(&app, "/api/v1/auth/register", new_credentials()).await;
+    let token = auth["token"].as_str().unwrap();
+    let device_id = Uuid::parse_str(auth["device_id"].as_str().unwrap()).unwrap();
+
+    let mut local = Workspace::new();
+    local.set_device_id(device_id);
+    let workspace_id = local.workspace_id();
+    let (status, _) = send_json(
+        &app,
+        "/api/v1/workspaces",
+        token,
+        serde_json::json!({"name": "Busy", "initial_workspace": local}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let pushes = 6;
+    for n in 0..pushes {
+        let op = local
+            .apply_command(WorkspaceCommand::CreateTask {
+                task_uuid: Uuid::new_v4(),
+                parent_uuid: None,
+                kind: TaskKind::Task,
+                title: format!("Task {n}"),
+                initial_dates: None,
+                contexts: vec![],
+                flag_uuid: None,
+            })
+            .unwrap();
+        let (status, body) = send_json(
+            &app,
+            &format!("/api/v1/workspaces/{workspace_id}/push"),
+            token,
+            serde_json::json!({
+                "device_id": device_id,
+                "base_cursor": n,
+                "operations": [op],
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+
+    // Revision 1 is the uploaded workspace; each push adds one.
+    let latest = 1 + pushes;
+    let expected: Vec<u64> = (latest - SNAPSHOTS_KEPT + 1..=latest).collect();
+    assert_eq!(
+        storage.list_snapshot_revisions(workspace_id).await.unwrap(),
+        expected
+    );
+    let snapshot = storage
+        .get_latest_snapshot(workspace_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(snapshot.revision, latest);
+    assert_eq!(snapshot.server_cursor, pushes);
+}

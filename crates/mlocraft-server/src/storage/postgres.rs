@@ -408,6 +408,16 @@ impl Storage for PostgresStorage {
         Ok(())
     }
 
+    async fn list_snapshot_revisions(&self, workspace_id: Uuid) -> Result<Vec<u64>, StorageError> {
+        let revisions: Vec<i64> = sqlx::query_scalar(
+            "SELECT revision FROM snapshots WHERE workspace_id = $1 ORDER BY revision ASC",
+        )
+        .bind(workspace_id.to_string())
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(revisions.into_iter().map(|r| r as u64).collect())
+    }
+
     async fn append_operation(&self, op: &OperationEntry) -> Result<(), StorageError> {
         sqlx::query(
             "INSERT INTO operations (op_id, workspace_id, device_id, server_cursor, client_lamport_clock, timestamp, command_json, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)"
@@ -442,6 +452,11 @@ impl Storage for PostgresStorage {
             .bind(snapshot.workspace_id.to_string()).bind(snapshot.revision as i64)
             .bind(snapshot.server_cursor as i64).bind(&snapshot.snapshot_data)
             .bind(snapshot.created_at.to_rfc3339()).execute(&mut *tx).await?;
+        sqlx::query("DELETE FROM snapshots WHERE workspace_id = $1 AND revision <= $2")
+            .bind(snapshot.workspace_id.to_string())
+            .bind(snapshot.revision.saturating_sub(SNAPSHOTS_KEPT) as i64)
+            .execute(&mut *tx)
+            .await?;
         tx.commit().await?;
         Ok(())
     }
