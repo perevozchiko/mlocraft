@@ -536,11 +536,13 @@ fn test_reports_html_markdown_text_generation_and_scopes() {
         .unwrap();
     ws.set_task_contexts(sub1, [ctx_office].into()).unwrap();
     ws.set_task_flag(sub1, Some(flag_high)).unwrap();
+    // Keep the due date in the future so the report does not mark it OVERDUE.
+    let sub1_due = chrono::Utc::now().date_naive() + chrono::Duration::days(30);
     ws.set_dates(
         sub1,
         TaskDates {
             start: Some(NaiveDate::from_ymd_opt(2026, 10, 1).unwrap()),
-            due: Some(NaiveDate::from_ymd_opt(2026, 10, 30).unwrap()),
+            due: Some(sub1_due),
             completed: None,
         },
     )
@@ -607,7 +609,9 @@ fn test_reports_html_markdown_text_generation_and_scopes() {
     let md = ws.generate_report(&md_opts);
     assert!(md.starts_with("# Executive Task Summary\n"));
     assert!(md.contains("- [ ] [Project] Q4 Deliverables <Special> & 'More'"));
-    assert!(md.contains("  - [ ] Build Web Service ⚑ Urgent @Office (Due: 2026-10-30) (Start: 2026-10-01) [Effort: 45]"));
+    assert!(md.contains(&format!(
+        "  - [ ] Build Web Service ⚑ Urgent @Office (Due: {sub1_due}) (Start: 2026-10-01) [Effort: 45]"
+    )));
     assert!(md.contains("  - [x] Completed Documentation (Done: 2026-10-15)"));
     assert!(md.contains("  > Confidential Project Strategy Details"));
     assert!(md.contains("    > API spec: v1/tasks"));
