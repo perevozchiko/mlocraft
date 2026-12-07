@@ -14,9 +14,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libsqlite3-0 \
     && rm -rf /var/lib/apt/lists/*
 
+# Run as an unprivileged user. /app stays writable for it, for the default
+# SQLite database file.
+RUN useradd --system --uid 10001 --home-dir /app --shell /usr/sbin/nologin mlocraft
+
 WORKDIR /app
 COPY --from=builder /usr/src/mlocraft/target/release/mlocraft-server /app/mlocraft-server
+RUN chown mlocraft:mlocraft /app
 
+USER mlocraft
 ENV PORT=8080
 EXPOSE 8080
 
