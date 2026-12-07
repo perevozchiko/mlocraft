@@ -1,0 +1,276 @@
+use crate::models::{
+    CreateWorkspaceRequest, OperationEntry, PullQuery, PullResponse, PushRequest, PushResponse,
+    SnapshotRecord, SnapshotResponse, WorkspaceDto, WorkspaceRecord,
+};
+use crate::storage::{DynStorage, StorageError};
+use chrono::Utc;
+use mlocraft_core::Workspace;
+use thiserror::Error;
+use tokio::sync::Mutex;
+use uuid::Uuid;
+
+#[derive(Error, Debug)]
+pub enum ServiceError {
+    #[error("Storage error: {0}")]
+    Storage(#[from] StorageError),
+    #[error("Workspace not found: {0}")]
+    WorkspaceNotFound(Uuid),
+    #[error("Unauthorized: {0}")]
+    Unauthorized(String),
+    #[error("Core error: {0}")]
+    Core(#[from] mlocraft_core::CoreError),
+    #[error("Serialization error: {0}")]
+    Serialization(#[from] serde_json::Error),
+    #[error("Bad request: {0}")]
+    BadRequest(String),
+}
+
+pub struct SyncService {
+    storage: DynStorage,
+    push_lock: Mutex<()>,
+}
+
+impl SyncService {
+    pub fn new(storage: DynStorage) -> Self {
+        Self {
+            storage,
+            push_lock: Mutex::new(()),
+        }
+    }
+
+    pub async fn create_workspace(
+        &self,
+        account_id: Uuid,
+        req: CreateWorkspaceRequest,
+    ) -> Result<WorkspaceDto, ServiceError> {
+        let mut ws = req.initial_workspace.unwrap_or_default();
+        ws.ensure_v2_migration();
+        // The uploaded snapshot is already authoritative. Its local queue must not
+        // become a queue owned by the server or by a newly paired device.
+        ws.sync_state.pending_operations.clear();
+        ws.validate()?;
+
+        let workspace_id = ws.workspace_id;
+        let ws_record = WorkspaceRecord {
+            id: workspace_id,
+            account_id,
+            name: req.name,
+            created_at: Utc::now(),
+        };
+
+        self.storage.create_workspace(&ws_record).await?;
+
+        // Save initial snapshot at revision 1, server_cursor 0
+        let snapshot_data = serde_json::to_string(&ws)?;
+        let snapshot = SnapshotRecord {
+            workspace_id,
+            revision: 1,
+            server_cursor: 0,
+            snapshot_data,
+            created_at: Utc::now(),
+        };
+        self.storage.save_snapshot(&snapshot).await?;
+
+        Ok(WorkspaceDto {
+            workspace_id,
+            name: ws_record.name,
+            created_at: ws_record.created_at,
+        })
+    }
+
+    pub async fn list_workspaces(
+        &self,
+        account_id: Uuid,
+    ) -> Result<Vec<WorkspaceDto>, ServiceError> {
+        let records = self.storage.list_workspaces(account_id).await?;
+        Ok(records
+            .into_iter()
+            .map(|r| WorkspaceDto {
+                workspace_id: r.id,
+                name: r.name,
+                created_at: r.created_at,
+            })
+            .collect())
+    }
+
+    pub async fn get_snapshot(
+        &self,
+        account_id: Uuid,
+        workspace_id: Uuid,
+    ) -> Result<SnapshotResponse, ServiceError> {
+        let ws_record = self
+            .storage
+            .find_workspace(workspace_id)
+            .await?
+            .ok_or(ServiceError::WorkspaceNotFound(workspace_id))?;
+
+        if ws_record.account_id != account_id {
+            return Err(ServiceError::Unauthorized(
+                "Access to workspace denied".into(),
+            ));
+        }
+
+        let snapshot = self
+            .storage
+            .get_latest_snapshot(workspace_id)
+            .await?
+            .ok_or_else(|| ServiceError::BadRequest("No snapshot exists for workspace".into()))?;
+
+        let workspace: Workspace = serde_json::from_str(&snapshot.snapshot_data)?;
+
+        Ok(SnapshotResponse {
+            workspace_id,
+            revision: snapshot.revision,
+            server_cursor: snapshot.server_cursor,
+            workspace,
+        })
+    }
+
+    pub async fn push(
+        &self,
+        account_id: Uuid,
+        workspace_id: Uuid,
+        req: PushRequest,
+    ) -> Result<PushResponse, ServiceError> {
+        let _guard = self.push_lock.lock().await;
+        let ws_record = self
+            .storage
+            .find_workspace(workspace_id)
+            .await?
+            .ok_or(ServiceError::WorkspaceNotFound(workspace_id))?;
+
+        if ws_record.account_id != account_id {
+            return Err(ServiceError::Unauthorized(
+                "Access to workspace denied".into(),
+            ));
+        }
+
+        let latest_snapshot = self.storage.get_latest_snapshot(workspace_id).await?;
+        let (mut workspace, mut revision, mut current_cursor) = match latest_snapshot {
+            Some(s) => {
+                let ws: Workspace = serde_json::from_str(&s.snapshot_data)?;
+                (ws, s.revision, s.server_cursor)
+            }
+            None => {
+                let ws = Workspace::new();
+                (ws, 0, 0)
+            }
+        };
+
+        let mut applied_op_ids = Vec::new();
+        let mut rejected_op_ids = Vec::new();
+        let mut new_entries = Vec::new();
+
+        if req.base_cursor > current_cursor {
+            return Err(ServiceError::BadRequest(
+                "Client cursor is ahead of the server".into(),
+            ));
+        }
+
+        for op in req.operations {
+            // 1. Idempotency check: if operation was already recorded in database, mark applied and skip
+            if self.storage.is_operation_applied(op.op_id).await? {
+                applied_op_ids.push(op.op_id);
+                continue;
+            }
+
+            // 2. Validate and apply to in-memory workspace
+            let mut candidate = workspace.clone();
+            let apply_res = candidate.apply_remote_operation(&op);
+            match apply_res {
+                Ok(true) => {
+                    workspace = candidate;
+                    current_cursor += 1;
+                    let command_json = serde_json::to_string(&op.command)?;
+                    let entry = OperationEntry {
+                        op_id: op.op_id,
+                        workspace_id,
+                        device_id: op.device_id,
+                        server_cursor: current_cursor,
+                        client_lamport_clock: op.lamport_clock,
+                        timestamp: op.timestamp.to_string(),
+                        command_json,
+                        created_at: Utc::now(),
+                    };
+
+                    new_entries.push(entry);
+                    applied_op_ids.push(op.op_id);
+                }
+                Ok(false) => applied_op_ids.push(op.op_id),
+                Err(e) => {
+                    tracing::warn!(op_id = %op.op_id, error = %e, "Rejected operation during push");
+                    rejected_op_ids.push(op.op_id);
+                }
+            }
+        }
+
+        // 3. Save updated snapshot if operations were applied
+        if !new_entries.is_empty() {
+            revision += 1;
+            let snapshot_data = serde_json::to_string(&workspace)?;
+            let new_snapshot = SnapshotRecord {
+                workspace_id,
+                revision,
+                server_cursor: current_cursor,
+                snapshot_data,
+                created_at: Utc::now(),
+            };
+            self.storage
+                .commit_sync_batch(&new_entries, &new_snapshot)
+                .await?;
+        }
+
+        Ok(PushResponse {
+            server_cursor: current_cursor,
+            applied_op_ids,
+            rejected_op_ids,
+        })
+    }
+
+    pub async fn pull(
+        &self,
+        account_id: Uuid,
+        workspace_id: Uuid,
+        query: PullQuery,
+    ) -> Result<PullResponse, ServiceError> {
+        let ws_record = self
+            .storage
+            .find_workspace(workspace_id)
+            .await?
+            .ok_or(ServiceError::WorkspaceNotFound(workspace_id))?;
+
+        if ws_record.account_id != account_id {
+            return Err(ServiceError::Unauthorized(
+                "Access to workspace denied".into(),
+            ));
+        }
+
+        let latest_cursor = self.storage.get_latest_cursor(workspace_id).await?;
+
+        // If client has cursor 0 and there are operations or large history, client might need snapshot
+        let limit = query.limit.clamp(1, 500);
+        let entries = self
+            .storage
+            .get_operations_after(workspace_id, query.cursor, limit + 1)
+            .await?;
+
+        let has_more = entries.len() > limit;
+        let taken = if has_more {
+            &entries[..limit]
+        } else {
+            &entries[..]
+        };
+
+        let mut operations = Vec::with_capacity(taken.len());
+        for entry in taken {
+            operations.push(entry.to_operation_record()?);
+        }
+
+        Ok(PullResponse {
+            server_cursor: latest_cursor,
+            operations,
+            has_more,
+            requires_snapshot: false,
+        })
+    }
+}

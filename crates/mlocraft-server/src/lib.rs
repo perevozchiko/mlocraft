@@ -1,0 +1,62 @@
+pub mod auth;
+pub mod handlers;
+pub mod models;
+pub mod service;
+pub mod storage;
+
+use auth::AuthContext;
+use axum::{
+    extract::FromRef,
+    routing::{delete, get, post},
+    Router,
+};
+use handlers::AppState;
+use service::SyncService;
+use std::sync::Arc;
+use storage::DynStorage;
+use tower_http::trace::TraceLayer;
+
+impl FromRef<AppState> for AuthContext {
+    fn from_ref(state: &AppState) -> Self {
+        AuthContext {
+            storage: state.storage.clone(),
+        }
+    }
+}
+
+pub fn create_app(storage: DynStorage) -> Router {
+    let sync_service = Arc::new(SyncService::new(storage.clone()));
+    let state = AppState {
+        storage,
+        sync_service,
+    };
+
+    Router::new()
+        .route("/health", get(handlers::health_check))
+        .route("/api/v1/auth/register", post(handlers::register))
+        .route("/api/v1/auth/login", post(handlers::login))
+        .route("/api/v1/devices/pair", post(handlers::pair_device))
+        .route("/api/v1/devices", get(handlers::list_devices))
+        .route(
+            "/api/v1/devices/{device_id}",
+            delete(handlers::revoke_device),
+        )
+        .route(
+            "/api/v1/workspaces",
+            get(handlers::list_workspaces).post(handlers::create_workspace),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/snapshot",
+            get(handlers::get_snapshot),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/push",
+            post(handlers::push_operations),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/pull",
+            get(handlers::pull_operations),
+        )
+        .layer(TraceLayer::new_for_http())
+        .with_state(state)
+}

@@ -1,0 +1,335 @@
+{
+  "format": "mlocraft-workspace",
+  "version": 1,
+  "workspace": {
+    "tasks": {
+      "1": {
+        "id": 1,
+        "title": "<Inbox>",
+        "notes": "",
+        "parent": null,
+        "children": [
+          2
+        ],
+        "kind": "folder",
+        "status": "active",
+        "dates": {
+          "start": null,
+          "due": null,
+          "completed": null
+        },
+        "contexts": [],
+        "dependencies": [],
+        "dependency_rule": {
+          "mode": "all",
+          "delay_days": 0
+        },
+        "project_mode": "parallel",
+        "importance": 0,
+        "urgency": 0,
+        "effort_points": null,
+        "recurrence": null,
+        "occurrences": [],
+        "hide_in_actions": false,
+        "goal": "none",
+        "review_date": null,
+        "review_interval_days": null,
+        "deleted_at": null,
+        "starred": false,
+        "created_at": null,
+        "modified_at": null,
+        "reminder_at": null,
+        "reminder_dismissed": false,
+        "flag": null,
+        "do_not_archive": false
+      },
+      "2": {
+        "id": 2,
+        "title": "Mobile demo task",
+        "notes": "Created by the Desktop-compatible CLI",
+        "parent": 1,
+        "children": [],
+        "kind": "task",
+        "status": "active",
+        "dates": {
+          "start": null,
+          "due": "2026-10-20",
+          "completed": null
+        },
+        "contexts": [],
+        "dependencies": [],
+        "dependency_rule": {
+          "mode": "all",
+          "delay_days": 0
+        },
+        "project_mode": "parallel",
+        "importance": 0,
+        "urgency": 0,
+        "effort_points": null,
+        "recurrence": null,
+        "occurrences": [],
+        "hide_in_actions": false,
+        "goal": "none",
+        "review_date": null,
+        "review_interval_days": null,
+        "deleted_at": null,
+        "starred": true,
+        "created_at": null,
+        "modified_at": null,
+        "reminder_at": null,
+        "reminder_dismissed": false,
+        "flag": null,
+        "do_not_archive": false
+      }
+    },
+    "roots": [
+      1
+    ],
+    "contexts": {},
+    "views": {},
+    "flags": {},
+    "dashboards": {
+      "1": {
+        "id": 1,
+        "name": "Daily Overview",
+        "columns": 2,
+        "panes": [
+          {
+            "id": 1,
+            "title": "Outline",
+            "target": "outline",
+            "assign_flag_on_drop": null,
+            "assign_context_on_drop": null
+          },
+          {
+            "id": 2,
+            "title": "Active Actions",
+            "target": "actions",
+            "assign_flag_on_drop": null,
+            "assign_context_on_drop": null
+          }
+        ],
+        "hotkey": null
+      },
+      "2": {
+        "id": 2,
+        "name": "Kanban Board",
+        "columns": 3,
+        "panes": [
+          {
+            "id": 1,
+            "title": "To Do",
+            "target": "inbox",
+            "assign_flag_on_drop": null,
+            "assign_context_on_drop": null
+          },
+          {
+            "id": 2,
+            "title": "In Progress",
+            "target": "starred",
+            "assign_flag_on_drop": null,
+            "assign_context_on_drop": null
+          },
+          {
+            "id": 3,
+            "title": "Done",
+            "target": "completed_recently",
+            "assign_flag_on_drop": null,
+            "assign_context_on_drop": null
+          }
+        ],
+        "hotkey": null
+      },
+      "3": {
+        "id": 3,
+        "name": "Eisenhower Matrix",
+        "columns": 2,
+        "panes": [
+          {
+            "id": 1,
+            "title": "Urgent & Important",
+            "target": "actions",
+            "assign_flag_on_drop": null,
+            "assign_context_on_drop": null
+          },
+          {
+            "id": 2,
+            "title": "Projects & Goals",
+            "target": "goals",
+            "assign_flag_on_drop": null,
+            "assign_context_on_drop": null
+          }
+        ],
+        "hotkey": null
+      }
+    },
+    "automations": {
+      "1": {
+        "id": 1,
+        "name": "Celebrate Project Completion",
+        "enabled": true,
+        "event": "project_completed",
+        "condition": {
+          "is_project": true,
+          "has_context": null,
+          "has_flag": null,
+          "min_importance": null,
+          "min_urgency": null,
+          "title_contains": null
+        },
+        "actions": [
+          {
+            "show_notification": {
+              "message": "Project '{title}' has been successfully completed! 🎯"
+            }
+          },
+          {
+            "play_sound": {
+              "sound_name": "Fanfare"
+            }
+          }
+        ]
+      },
+      "2": {
+        "id": 2,
+        "name": "Notify on Task Review",
+        "enabled": true,
+        "event": "task_reviewed",
+        "condition": {
+          "is_project": null,
+          "has_context": null,
+          "has_flag": null,
+          "min_importance": null,
+          "min_urgency": null,
+          "title_contains": null
+        },
+        "actions": [
+          {
+            "show_notification": {
+              "message": "Periodic review completed for '{title}'"
+            }
+          },
+          {
+            "play_sound": {
+              "sound_name": "Chime"
+            }
+          }
+        ]
+      }
+    },
+    "formatting_rules": [
+      {
+        "id": 1,
+        "name": "Overdue Tasks",
+        "enabled": true,
+        "condition": {
+          "due": "overdue",
+          "status": null,
+          "kind": null,
+          "flag": null,
+          "context": null,
+          "starred": null,
+          "min_importance": null,
+          "min_urgency": null,
+          "title_contains": null
+        },
+        "style": {
+          "bold": true,
+          "italic": false,
+          "strikethrough": false,
+          "color_rgb": [
+            239,
+            68,
+            68
+          ]
+        }
+      },
+      {
+        "id": 2,
+        "name": "Due Today",
+        "enabled": true,
+        "condition": {
+          "due": "due_today",
+          "status": null,
+          "kind": null,
+          "flag": null,
+          "context": null,
+          "starred": null,
+          "min_importance": null,
+          "min_urgency": null,
+          "title_contains": null
+        },
+        "style": {
+          "bold": true,
+          "italic": false,
+          "strikethrough": false,
+          "color_rgb": [
+            249,
+            115,
+            22
+          ]
+        }
+      },
+      {
+        "id": 3,
+        "name": "Starred Tasks",
+        "enabled": true,
+        "condition": {
+          "due": null,
+          "status": null,
+          "kind": null,
+          "flag": null,
+          "context": null,
+          "starred": true,
+          "min_importance": null,
+          "min_urgency": null,
+          "title_contains": null
+        },
+        "style": {
+          "bold": false,
+          "italic": false,
+          "strikethrough": false,
+          "color_rgb": [
+            234,
+            179,
+            8
+          ]
+        }
+      },
+      {
+        "id": 4,
+        "name": "Completed Tasks",
+        "enabled": true,
+        "condition": {
+          "due": null,
+          "status": "completed",
+          "kind": null,
+          "flag": null,
+          "context": null,
+          "starred": null,
+          "min_importance": null,
+          "min_urgency": null,
+          "title_contains": null
+        },
+        "style": {
+          "bold": false,
+          "italic": false,
+          "strikethrough": true,
+          "color_rgb": [
+            148,
+            163,
+            184
+          ]
+        }
+      }
+    ],
+    "next_task_id": 3,
+    "next_context_id": 1,
+    "next_view_id": 1,
+    "next_flag_id": 1,
+    "next_dashboard_id": 4,
+    "next_automation_id": 3,
+    "next_formatting_rule_id": 5,
+    "inbox": 1
+  }
+}

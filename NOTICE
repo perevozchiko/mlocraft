@@ -1,0 +1,26 @@
+MLoCraft
+Copyright (c) 2026 MLoCraft Contributors
+
+This product is an independent desktop task management and outliner
+application written from scratch in Rust.
+
+===============================================================================
+LICENSING STATUS NOTICE (DRAFT RELEASE PROPOSAL)
+===============================================================================
+
+The proposed release licensing for the MLoCraft codebase is:
+  - MIT License (see LICENSE-MIT) OR
+  - Apache License, Version 2.0 (see LICENSE-APACHE)
+
+This licensing configuration is prepared as a provisional draft proposal for
+open-source release. Formal perpetual licensing has not been finalized and
+remains strictly subject to conclusive copyright verification, employer/work
+agreement review, and explicit authorization by the legal rights holder(s).
+
+===============================================================================
+THIRD-PARTY ACKNOWLEDGMENTS
+===============================================================================
+
+This software incorporates and depends upon open-source crates and libraries.
+A comprehensive list of third-party dependencies, copyright notices, and license
+texts is documented in THIRD_PARTY_NOTICES.md.

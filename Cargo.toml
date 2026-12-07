@@ -1,0 +1,10 @@
+[workspace]
+members = [
+    "crates/mlocraft-core",
+    "crates/mlocraft-desktop",
+    "crates/mlocraft-cli",
+    "crates/mlocraft-ios-bridge",
+    "crates/mlocraft-server",
+]
+resolver = "2"
+

@@ -1,0 +1,80 @@
+use crate::models::{Account, Device, OperationEntry, SnapshotRecord, WorkspaceRecord};
+use chrono::{DateTime, Utc};
+use sqlx::{postgres::PgPool, sqlite::SqlitePool, Row};
+use std::sync::Arc;
+use thiserror::Error;
+use uuid::Uuid;
+
+#[derive(Error, Debug)]
+pub enum StorageError {
+    #[error("Database error: {0}")]
+    Database(#[from] sqlx::Error),
+    #[error("Serialization error: {0}")]
+    Serialization(#[from] serde_json::Error),
+    #[error("Not found: {0}")]
+    NotFound(String),
+}
+
+#[async_trait::async_trait]
+pub trait Storage: Send + Sync + 'static {
+    async fn create_account(&self, account: &Account) -> Result<(), StorageError>;
+    async fn find_account_by_username(
+        &self,
+        username: &str,
+    ) -> Result<Option<Account>, StorageError>;
+    async fn find_account_by_id(&self, id: Uuid) -> Result<Option<Account>, StorageError>;
+
+    async fn create_device(&self, device: &Device) -> Result<(), StorageError>;
+    async fn find_device(&self, id: Uuid) -> Result<Option<Device>, StorageError>;
+    async fn find_device_by_token_hash(
+        &self,
+        token_hash: &str,
+    ) -> Result<Option<Device>, StorageError>;
+    async fn touch_device(&self, id: Uuid) -> Result<(), StorageError>;
+    async fn list_devices(&self, account_id: Uuid) -> Result<Vec<Device>, StorageError>;
+    async fn revoke_device(&self, id: Uuid) -> Result<(), StorageError>;
+
+    async fn create_workspace(&self, ws: &WorkspaceRecord) -> Result<(), StorageError>;
+    async fn list_workspaces(&self, account_id: Uuid)
+        -> Result<Vec<WorkspaceRecord>, StorageError>;
+    async fn find_workspace(&self, id: Uuid) -> Result<Option<WorkspaceRecord>, StorageError>;
+
+    async fn get_latest_snapshot(
+        &self,
+        workspace_id: Uuid,
+    ) -> Result<Option<SnapshotRecord>, StorageError>;
+    async fn save_snapshot(&self, snapshot: &SnapshotRecord) -> Result<(), StorageError>;
+
+    async fn append_operation(&self, op: &OperationEntry) -> Result<(), StorageError>;
+    async fn commit_sync_batch(
+        &self,
+        operations: &[OperationEntry],
+        snapshot: &SnapshotRecord,
+    ) -> Result<(), StorageError>;
+    async fn get_operations_after(
+        &self,
+        workspace_id: Uuid,
+        cursor: u64,
+        limit: usize,
+    ) -> Result<Vec<OperationEntry>, StorageError>;
+    async fn get_latest_cursor(&self, workspace_id: Uuid) -> Result<u64, StorageError>;
+    async fn is_operation_applied(&self, op_id: Uuid) -> Result<bool, StorageError>;
+}
+
+pub type DynStorage = Arc<dyn Storage>;
+
+mod postgres;
+mod sqlite;
+
+pub use postgres::PostgresStorage;
+pub use sqlite::SqliteStorage;
+
+pub async fn init_storage(db_url: &str) -> Result<DynStorage, StorageError> {
+    if db_url.starts_with("postgres://") || db_url.starts_with("postgresql://") {
+        let storage = PostgresStorage::connect(db_url).await?;
+        Ok(Arc::new(storage))
+    } else {
+        let storage = SqliteStorage::connect(db_url).await?;
+        Ok(Arc::new(storage))
+    }
+}

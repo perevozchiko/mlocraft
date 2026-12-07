@@ -1,0 +1,45 @@
+# Rust build artifacts
+target/
+/target/
+**/*.rs.bk
+*.pdb
+*.rlib
+*.rmeta
+*.o
+*.obj
+*.a
+*.so
+*.dylib
+*.dll
+*.exe
+
+# MLoCraft local data, profiles, and temporary files
+*.mlocraft.json
+*.mlocraft.json.tmp
+*.mlocraft.json.bak
+*.profile.json
+*.bak
+*.tmp
+*.zip
+
+
+# IDE and editor files
+.idea/
+.vscode/
+**/DerivedData/
+**/xcuserdata/
+*.swp
+*.swo
+*~
+*.sublime-project
+*.sublime-workspace
+
+# OS-specific files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+ehthumbs.db
+desktop.ini

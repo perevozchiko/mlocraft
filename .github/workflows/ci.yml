@@ -1,0 +1,69 @@
+name: Rust workspace
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install Linux graphics build dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwayland-dev libxkbcommon-dev libx11-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev libgl1-mesa-dev pkg-config
+      - name: Install pinned Rust toolchain
+        run: rustup toolchain install 1.99.0 --profile minimal --component rustfmt --component clippy
+      - name: Check formatting
+        run: cargo +1.99.0 fmt --all -- --check
+      - name: Check lints (clippy)
+        run: cargo +1.99.0 clippy --workspace --all-targets --locked -- -D warnings
+      - name: Test workspace
+        run: cargo +1.99.0 test --workspace --locked
+      - name: Build release binaries
+        run: cargo +1.99.0 build --release --workspace --locked
+      - name: Verify build artifacts
+        shell: bash
+        run: |
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            test -f target/release/mlocraft-desktop.exe
+            test -f target/release/mlocraft-cli.exe
+          else
+            test -f target/release/mlocraft-desktop
+            test -f target/release/mlocraft-cli
+          fi
+      - name: Upload Desktop Unix binary
+        if: runner.os != 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: mlocraft-desktop-${{ matrix.os }}
+          path: target/release/mlocraft-desktop
+          if-no-files-found: error
+      - name: Upload Desktop Windows binary
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: mlocraft-desktop-${{ matrix.os }}
+          path: target/release/mlocraft-desktop.exe
+          if-no-files-found: error
+      - name: Upload CLI Unix binary
+        if: runner.os != 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: mlocraft-cli-${{ matrix.os }}
+          path: target/release/mlocraft-cli
+          if-no-files-found: error
+      - name: Upload CLI Windows binary
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: mlocraft-cli-${{ matrix.os }}
+          path: target/release/mlocraft-cli.exe
+          if-no-files-found: error

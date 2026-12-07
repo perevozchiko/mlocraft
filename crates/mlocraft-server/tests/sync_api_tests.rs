@@ -1,0 +1,428 @@
+use axum::{
+    body::Body,
+    http::{header, Method, Request, StatusCode},
+};
+use http_body_util::BodyExt;
+use mlocraft_core::{OperationRecord, TaskKind, Workspace, WorkspaceCommand};
+use mlocraft_server::{create_app, storage::SqliteStorage};
+use serde_json::Value;
+use std::sync::Arc;
+use tower::ServiceExt;
+use uuid::Uuid;
+
+async fn setup_test_app() -> (axum::Router, String, Uuid) {
+    let storage = Arc::new(SqliteStorage::connect_memory().await.unwrap());
+    let app = create_app(storage);
+
+    // Register a test user
+    let register_payload = serde_json::json!({
+        "username": format!("user_{}", Uuid::new_v4()),
+        "password": "secret_password_123"
+    });
+
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri("/api/v1/auth/register")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(serde_json::to_vec(&register_payload).unwrap()))
+        .unwrap();
+
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+
+    let body_bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    let auth: Value = serde_json::from_slice(&body_bytes).unwrap();
+    let token = auth["token"].as_str().unwrap().to_string();
+    let device_id = Uuid::parse_str(auth["device_id"].as_str().unwrap()).unwrap();
+
+    (app, token, device_id)
+}
+
+#[tokio::test]
+async fn test_health_check() {
+    let storage = Arc::new(SqliteStorage::connect_memory().await.unwrap());
+    let app = create_app(storage);
+
+    let req = Request::builder()
+        .method(Method::GET)
+        .uri("/health")
+        .body(Body::empty())
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let body_bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    let json: Value = serde_json::from_slice(&body_bytes).unwrap();
+    assert_eq!(json["status"], "ok");
+}
+
+#[tokio::test]
+async fn test_bootstrap_snapshot_does_not_expose_local_pending_queue() {
+    let (app, token, device_id) = setup_test_app().await;
+    let mut local = Workspace::new();
+    local.set_device_id(device_id);
+    local
+        .apply_command(WorkspaceCommand::CreateTask {
+            task_uuid: Uuid::new_v4(),
+            parent_uuid: None,
+            kind: TaskKind::Task,
+            title: "Existing local task".into(),
+            initial_dates: None,
+            contexts: vec![],
+            flag_uuid: None,
+        })
+        .unwrap();
+    assert_eq!(local.pending_operations().len(), 1);
+    let workspace_id = local.workspace_id();
+    let request = Request::builder()
+        .method(Method::POST)
+        .uri("/api/v1/workspaces")
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            serde_json::to_vec(&serde_json::json!({"name":"Imported","initial_workspace":local}))
+                .unwrap(),
+        ))
+        .unwrap();
+    assert_eq!(
+        app.clone().oneshot(request).await.unwrap().status(),
+        StatusCode::CREATED
+    );
+
+    let request = Request::builder()
+        .uri(format!("/api/v1/workspaces/{workspace_id}/snapshot"))
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .body(Body::empty())
+        .unwrap();
+    let response = app.oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    let snapshot: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(
+        snapshot["workspace"]["sync_state"]["pending_operations"]
+            .as_array()
+            .unwrap()
+            .len(),
+        0
+    );
+    assert!(snapshot["workspace"]["tasks"]
+        .as_object()
+        .unwrap()
+        .values()
+        .any(|task| task["title"] == "Existing local task"));
+}
+
+#[tokio::test]
+async fn test_auth_device_pairing_and_revocation() {
+    let (app, token, _account_id) = setup_test_app().await;
+
+    // 1. Pair a new device (iPhone)
+    let iphone_id = Uuid::new_v4();
+    let pair_payload = serde_json::json!({
+        "device_id": iphone_id,
+        "device_name": "iPhone 17 Pro"
+    });
+
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri("/api/v1/devices/pair")
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(serde_json::to_vec(&pair_payload).unwrap()))
+        .unwrap();
+
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+
+    let body_bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    let pair_res: Value = serde_json::from_slice(&body_bytes).unwrap();
+    let iphone_token = pair_res["device_token"].as_str().unwrap().to_string();
+
+    // Re-pairing after an interrupted setup rotates the token without a duplicate device.
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri("/api/v1/devices/pair")
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(serde_json::to_vec(&pair_payload).unwrap()))
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    let body_bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    let renewed: Value = serde_json::from_slice(&body_bytes).unwrap();
+    let renewed_token = renewed["device_token"].as_str().unwrap().to_string();
+    assert_ne!(iphone_token, renewed_token);
+    let old_token_request = Request::builder()
+        .uri("/api/v1/devices")
+        .header(header::AUTHORIZATION, format!("Bearer {iphone_token}"))
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(
+        app.clone()
+            .oneshot(old_token_request)
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::UNAUTHORIZED
+    );
+    let iphone_token = renewed_token;
+
+    // 2. List devices using iPhone token
+    let req = Request::builder()
+        .method(Method::GET)
+        .uri("/api/v1/devices")
+        .header(header::AUTHORIZATION, format!("Bearer {iphone_token}"))
+        .body(Body::empty())
+        .unwrap();
+
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let body_bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    let devices: Vec<Value> = serde_json::from_slice(&body_bytes).unwrap();
+    assert_eq!(devices.len(), 2); // Primary device + iPhone
+
+    // 3. Revoke iPhone device using primary token
+    let req = Request::builder()
+        .method(Method::DELETE)
+        .uri(format!("/api/v1/devices/{iphone_id}"))
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .body(Body::empty())
+        .unwrap();
+
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::NO_CONTENT);
+
+    // 4. Try to access with revoked iPhone token -> 401 Unauthorized
+    let req = Request::builder()
+        .method(Method::GET)
+        .uri("/api/v1/devices")
+        .header(header::AUTHORIZATION, format!("Bearer {iphone_token}"))
+        .body(Body::empty())
+        .unwrap();
+
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn test_two_device_sync_push_pull_and_snapshot_convergence() {
+    let (app, token_a, dev_a_id) = setup_test_app().await;
+
+    // Device B pairs
+    let dev_b_id = Uuid::new_v4();
+    let pair_payload = serde_json::json!({
+        "device_id": dev_b_id,
+        "device_name": "MacBook Air Desktop"
+    });
+
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri("/api/v1/devices/pair")
+        .header(header::AUTHORIZATION, format!("Bearer {token_a}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(serde_json::to_vec(&pair_payload).unwrap()))
+        .unwrap();
+
+    let resp = app.clone().oneshot(req).await.unwrap();
+    let body_bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    let pair_b: Value = serde_json::from_slice(&body_bytes).unwrap();
+    let token_b = pair_b["device_token"].as_str().unwrap().to_string();
+
+    // 1. Create a workspace on server
+    let initial_ws = Workspace::new();
+    let ws_id = initial_ws.workspace_id;
+
+    let create_payload = serde_json::json!({
+        "name": "Personal Tasks",
+        "initial_workspace": initial_ws
+    });
+
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri("/api/v1/workspaces")
+        .header(header::AUTHORIZATION, format!("Bearer {token_a}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(serde_json::to_vec(&create_payload).unwrap()))
+        .unwrap();
+
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+
+    // 2. Device A applies a local command and pushes to server
+    let mut local_ws_a = initial_ws.clone();
+    local_ws_a.set_device_id(dev_a_id);
+    let task1_uuid = Uuid::new_v4();
+    let op1 = local_ws_a
+        .apply_command(WorkspaceCommand::CreateTask {
+            task_uuid: task1_uuid,
+            parent_uuid: None,
+            kind: TaskKind::Task,
+            title: "Task created on Device A".into(),
+            initial_dates: None,
+            contexts: Vec::new(),
+            flag_uuid: None,
+        })
+        .unwrap();
+
+    let push_payload = serde_json::json!({
+        "device_id": local_ws_a.device_id(),
+        "base_cursor": 0,
+        "operations": [op1]
+    });
+
+    let forged = serde_json::json!({
+        "device_id": dev_b_id,
+        "base_cursor": 0,
+        "operations": push_payload["operations"]
+    });
+    let forged_request = Request::builder()
+        .method(Method::POST)
+        .uri(format!("/api/v1/workspaces/{ws_id}/push"))
+        .header(header::AUTHORIZATION, format!("Bearer {token_a}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(serde_json::to_vec(&forged).unwrap()))
+        .unwrap();
+    assert_eq!(
+        app.clone().oneshot(forged_request).await.unwrap().status(),
+        StatusCode::FORBIDDEN
+    );
+
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri(format!("/api/v1/workspaces/{ws_id}/push"))
+        .header(header::AUTHORIZATION, format!("Bearer {token_a}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(serde_json::to_vec(&push_payload).unwrap()))
+        .unwrap();
+
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let body_bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    let push_res: Value = serde_json::from_slice(&body_bytes).unwrap();
+    assert_eq!(push_res["server_cursor"], 1);
+    assert_eq!(push_res["applied_op_ids"].as_array().unwrap().len(), 1);
+
+    // Idempotent duplicate push: push again, should succeed without re-incrementing cursor
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri(format!("/api/v1/workspaces/{ws_id}/push"))
+        .header(header::AUTHORIZATION, format!("Bearer {token_a}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(serde_json::to_vec(&push_payload).unwrap()))
+        .unwrap();
+
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body_bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    let push_res2: Value = serde_json::from_slice(&body_bytes).unwrap();
+    assert_eq!(push_res2["server_cursor"], 1);
+
+    // 3. Device B pulls changes from server
+    let req = Request::builder()
+        .method(Method::GET)
+        .uri(format!("/api/v1/workspaces/{ws_id}/pull?cursor=0"))
+        .header(header::AUTHORIZATION, format!("Bearer {token_b}"))
+        .body(Body::empty())
+        .unwrap();
+
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let body_bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    let pull_res: Value = serde_json::from_slice(&body_bytes).unwrap();
+    assert_eq!(pull_res["server_cursor"], 1);
+
+    let pulled_ops: Vec<OperationRecord> =
+        serde_json::from_value(pull_res["operations"].clone()).unwrap();
+    assert_eq!(pulled_ops.len(), 1);
+
+    // Apply pulled operation on Device B
+    let mut local_ws_b = initial_ws.clone();
+    local_ws_b.set_device_id(dev_b_id);
+    let applied = local_ws_b.apply_remote_operation(&pulled_ops[0]).unwrap();
+    assert!(applied);
+
+    // Verify task exists on Device B
+    assert_eq!(
+        local_ws_b.task_by_uuid(task1_uuid).unwrap().title,
+        "Task created on Device A"
+    );
+
+    // 4. Device B now modifies the task and pushes to server
+    let op2 = local_ws_b
+        .apply_command(WorkspaceCommand::SetTaskNotes {
+            task_uuid: task1_uuid,
+            notes: "Note added by Device B".into(),
+        })
+        .unwrap();
+
+    let push_b_payload = serde_json::json!({
+        "device_id": dev_b_id,
+        "base_cursor": 1,
+        "operations": [op2]
+    });
+
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri(format!("/api/v1/workspaces/{ws_id}/push"))
+        .header(header::AUTHORIZATION, format!("Bearer {token_b}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(serde_json::to_vec(&push_b_payload).unwrap()))
+        .unwrap();
+
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body_bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    let push_b_res: Value = serde_json::from_slice(&body_bytes).unwrap();
+    assert_eq!(push_b_res["server_cursor"], 2);
+
+    // 5. Device A pulls cursor=1 and receives the note modification
+    let req = Request::builder()
+        .method(Method::GET)
+        .uri(format!("/api/v1/workspaces/{ws_id}/pull?cursor=1"))
+        .header(header::AUTHORIZATION, format!("Bearer {token_a}"))
+        .body(Body::empty())
+        .unwrap();
+
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body_bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    let pull_a_res: Value = serde_json::from_slice(&body_bytes).unwrap();
+    assert_eq!(pull_a_res["server_cursor"], 2);
+
+    let pulled_ops_a: Vec<OperationRecord> =
+        serde_json::from_value(pull_a_res["operations"].clone()).unwrap();
+    assert_eq!(pulled_ops_a.len(), 1);
+
+    local_ws_a.apply_remote_operation(&pulled_ops_a[0]).unwrap();
+    assert_eq!(
+        local_ws_a.task_by_uuid(task1_uuid).unwrap().notes,
+        "Note added by Device B"
+    );
+
+    // 6. Test full snapshot retrieval: matches converged state
+    let req = Request::builder()
+        .method(Method::GET)
+        .uri(format!("/api/v1/workspaces/{ws_id}/snapshot"))
+        .header(header::AUTHORIZATION, format!("Bearer {token_a}"))
+        .body(Body::empty())
+        .unwrap();
+
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body_bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    let snap_res: Value = serde_json::from_slice(&body_bytes).unwrap();
+    assert_eq!(snap_res["server_cursor"], 2);
+    let snap_ws: Workspace = serde_json::from_value(snap_res["workspace"].clone()).unwrap();
+    assert_eq!(
+        snap_ws.task_by_uuid(task1_uuid).unwrap().title,
+        "Task created on Device A"
+    );
+    assert_eq!(
+        snap_ws.task_by_uuid(task1_uuid).unwrap().notes,
+        "Note added by Device B"
+    );
+}

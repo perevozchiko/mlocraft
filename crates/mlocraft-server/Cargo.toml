@@ -1,0 +1,27 @@
+[package]
+name = "mlocraft-server"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+mlocraft-core = { path = "../mlocraft-core" }
+tokio = { version = "1", features = ["full"] }
+axum = { version = "0.8", features = ["json"] }
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.6", features = ["trace"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+uuid = { version = "1.16", features = ["v4", "v5", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+sha2 = "0.10"
+ring = "0.17"
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio-rustls", "postgres", "sqlite", "chrono", "uuid", "macros"] }
+thiserror = "2.0"
+dotenvy = "0.15"
+async-trait = "0.1"
+hex = "0.4"
+
+[dev-dependencies]
+http-body-util = "0.1"
