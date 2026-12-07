@@ -42,7 +42,7 @@ bool mlocraft_archive_with_options(MLoCraftHandle *handle, const char *options_j
 char *mlocraft_sync_info(const MLoCraftHandle *handle, char **out_error);
 char *mlocraft_pending_operations(const MLoCraftHandle *handle, char **out_error);
 bool mlocraft_acknowledge_operations(MLoCraftHandle *handle, const char *op_ids_json, uint64_t server_cursor, char **out_error);
-bool mlocraft_apply_remote_operations(MLoCraftHandle *handle, const char *operations_json, uint64_t server_cursor, uint64_t *out_skipped, char **out_error);
+bool mlocraft_apply_remote_operations(MLoCraftHandle *handle, const char *operations_json, uint64_t server_cursor, bool pull_complete, uint64_t *out_skipped, char **out_error);
 char *mlocraft_export_snapshot(const MLoCraftHandle *handle, char **out_error);
 bool mlocraft_replace_snapshot(MLoCraftHandle *handle, const char *snapshot_json, uint64_t server_cursor, char **out_error);
 bool mlocraft_set_device_id(MLoCraftHandle *handle, const char *device_id, char **out_error);

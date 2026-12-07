@@ -109,6 +109,57 @@ impl Workspace {
         self.sync_state.applied_operation_ids.contains(op_id)
     }
 
+    /// Forgets the IDs of operations that can no longer arrive in a pull.
+    ///
+    /// The applied set makes applying a pulled operation idempotent. Call this
+    /// once a pull has reached the server's latest cursor and the workspace
+    /// holds that cursor. Later pulls start above it. Every operation this
+    /// device pushed and had acknowledged was committed before that pull
+    /// started, so it is at or below the cursor. The only operations that can
+    /// still arrive are this device's queued ones, which may already be on the
+    /// server if a push reply was lost. The set keeps their IDs and drops the
+    /// rest, instead of growing by one ID per operation.
+    pub fn forget_pulled_operation_ids(&mut self) {
+        let queued: HashSet<Uuid> = self
+            .sync_state
+            .pending_operations
+            .iter()
+            .map(|op| op.op_id)
+            .collect();
+        self.sync_state
+            .applied_operation_ids
+            .retain(|id| queued.contains(id));
+    }
+
+    /// Returns `snapshot`, the server's workspace at `server_cursor`, with this
+    /// device's identity and queued operations.
+    ///
+    /// The queued operations are not in the snapshot: acknowledged ones have
+    /// already left the queue. They are applied on top of it and stay queued
+    /// for the next push. If one no longer applies to the snapshot, it is
+    /// skipped here and stays queued, and the server decides on it when it is
+    /// pushed. A server snapshot comes from a pull that has reached the latest
+    /// cursor, so the applied set keeps only the queued IDs.
+    pub fn rebased_onto_snapshot(&self, mut snapshot: Workspace, server_cursor: u64) -> Workspace {
+        let queued = self.sync_state.pending_operations.clone();
+        snapshot.sync_state = SyncState {
+            device_id: self.sync_state.device_id,
+            server_cursor,
+            lamport_clock: snapshot
+                .sync_state
+                .lamport_clock
+                .max(self.sync_state.lamport_clock),
+            pending_operations: Vec::new(),
+            applied_operation_ids: BTreeSet::new(),
+        };
+        snapshot.apply_remote_operations(&queued);
+        for op in &queued {
+            snapshot.sync_state.applied_operation_ids.insert(op.op_id);
+        }
+        snapshot.sync_state.pending_operations = queued;
+        snapshot
+    }
+
     pub fn task_by_uuid(&self, uuid: Uuid) -> Option<&Task> {
         self.tasks.values().find(|t| t.uuid == uuid)
     }

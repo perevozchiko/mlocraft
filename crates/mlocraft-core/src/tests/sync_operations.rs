@@ -427,3 +427,81 @@ fn pulled_operations_that_all_apply_report_nothing() {
     assert!(replica.apply_remote_operations(&operations).is_empty());
     assert_eq!(replica.tasks.len(), source.tasks.len());
 }
+
+fn create_task_command(title: &str) -> WorkspaceCommand {
+    WorkspaceCommand::CreateTask {
+        task_uuid: Uuid::new_v4(),
+        parent_uuid: None,
+        kind: TaskKind::Task,
+        title: title.into(),
+        initial_dates: None,
+        contexts: vec![],
+        flag_uuid: None,
+    }
+}
+
+#[test]
+fn a_completed_pull_keeps_only_the_ids_of_queued_operations() {
+    let mut ws = Workspace::new();
+    let acknowledged = ws.apply_command(create_task_command("Pushed")).unwrap();
+    let queued = ws.apply_command(create_task_command("Queued")).unwrap();
+    ws.acknowledge_operations_up_to(&[acknowledged.op_id], 1);
+
+    let mut remote = Workspace::new();
+    let pulled = remote.apply_command(create_task_command("Remote")).unwrap();
+    assert!(ws.apply_remote_operation(&pulled).unwrap());
+    // The device's own pushed operation comes back in the same pull.
+    assert!(!ws.apply_remote_operation(&acknowledged).unwrap());
+    ws.set_server_cursor(3);
+    ws.forget_pulled_operation_ids();
+
+    assert_eq!(
+        ws.sync_state.applied_operation_ids,
+        BTreeSet::from([queued.op_id])
+    );
+    // A queued operation that the server returns is still not applied twice.
+    let tasks = ws.tasks.len();
+    assert!(!ws.apply_remote_operation(&queued).unwrap());
+    assert_eq!(ws.tasks.len(), tasks);
+}
+
+#[test]
+fn a_snapshot_keeps_this_devices_identity_and_queued_operations() {
+    let mut server = Workspace::new();
+    server.ensure_inbox();
+    server.apply_command(create_task_command("Remote")).unwrap();
+    server.sync_state.pending_operations.clear();
+
+    let mut local = server.clone();
+    local.set_device_id(Uuid::new_v4());
+    local.sync_state.applied_operation_ids.clear();
+    local.sync_state.lamport_clock = 40;
+    let queued_uuid = Uuid::new_v4();
+    let queued = local
+        .apply_command(WorkspaceCommand::CreateTask {
+            task_uuid: queued_uuid,
+            parent_uuid: None,
+            kind: TaskKind::Task,
+            title: "Queued here".into(),
+            initial_dates: None,
+            contexts: vec![],
+            flag_uuid: None,
+        })
+        .unwrap();
+
+    let rebased = local.rebased_onto_snapshot(server.clone(), 9);
+    assert_eq!(rebased.device_id(), local.device_id());
+    assert_eq!(rebased.server_cursor(), 9);
+    assert!(rebased.lamport_clock() > queued.lamport_clock);
+    assert_eq!(rebased.pending_operations(), std::slice::from_ref(&queued));
+    assert_eq!(
+        rebased.task_by_uuid(queued_uuid).unwrap().title,
+        "Queued here"
+    );
+    assert!(rebased.tasks.values().any(|task| task.title == "Remote"));
+    assert_eq!(
+        rebased.sync_state.applied_operation_ids,
+        BTreeSet::from([queued.op_id])
+    );
+    rebased.validate().unwrap();
+}

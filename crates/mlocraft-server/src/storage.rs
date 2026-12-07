@@ -75,8 +75,19 @@ pub trait Storage: Send + Sync + 'static {
         cursor: u64,
         limit: usize,
     ) -> Result<Vec<OperationEntry>, StorageError>;
+    /// The latest cursor of a workspace, of kept or compacted operations.
     async fn get_latest_cursor(&self, workspace_id: Uuid) -> Result<u64, StorageError>;
+    /// Whether an operation was committed, kept or compacted. A device whose
+    /// push reply was lost pushes the same operation again, even after it
+    /// was compacted.
     async fn is_operation_applied(&self, op_id: Uuid) -> Result<bool, StorageError>;
+    /// Drops the bodies of the operations of a workspace at or below `cursor`,
+    /// keeping their IDs and cursors, in one transaction.
+    async fn compact_operations(&self, workspace_id: Uuid, cursor: u64)
+        -> Result<(), StorageError>;
+    /// The highest compacted cursor of a workspace, or 0. Pulls from below it
+    /// cannot be answered from the log and need the snapshot.
+    async fn get_compacted_cursor(&self, workspace_id: Uuid) -> Result<u64, StorageError>;
 }
 
 pub type DynStorage = Arc<dyn Storage>;

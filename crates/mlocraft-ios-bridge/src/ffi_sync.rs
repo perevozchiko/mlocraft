@@ -95,7 +95,9 @@ pub unsafe extern "C" fn mlocraft_acknowledge_operations(
 
 /// Applies a page of pulled operations and advances the cursor. An operation
 /// that cannot be applied here is skipped, so the page is not pulled again and
-/// again; the number skipped is written to `out_skipped`.
+/// again; the number skipped is written to `out_skipped`. Pass `pull_complete`
+/// for the last page, the one whose cursor is the server's latest: the
+/// workspace then forgets the IDs of operations no pull can return again.
 ///
 /// # Safety
 /// `handle` is exclusively accessed; `operations_json` is a valid C string;
@@ -105,6 +107,7 @@ pub unsafe extern "C" fn mlocraft_apply_remote_operations(
     handle: *mut Handle,
     operations_json: *const c_char,
     server_cursor: u64,
+    pull_complete: bool,
     out_skipped: *mut u64,
     out_error: *mut *mut c_char,
 ) -> bool {
@@ -118,6 +121,9 @@ pub unsafe extern "C" fn mlocraft_apply_remote_operations(
             let skipped = candidate.apply_remote_operations(&ops);
             if server_cursor > candidate.server_cursor() {
                 candidate.set_server_cursor(server_cursor);
+            }
+            if pull_complete {
+                candidate.forget_pulled_operation_ids();
             }
             candidate.validate().map_err(|e| e.to_string())?;
             candidate
@@ -177,21 +183,11 @@ pub unsafe extern "C" fn mlocraft_replace_snapshot(
         let result = (|| {
             let handle = handle.as_mut().ok_or("missing workspace handle")?;
             let json_str = input(snapshot_json)?;
-            let mut new_ws: Workspace =
-                serde_json::from_str(&json_str).map_err(|e| e.to_string())?;
-
-            let local_device_id = handle.workspace.device_id();
-            let local_pending = handle.workspace.pending_operations().to_vec();
-
-            // Preserve local device_id and set server_cursor
-            new_ws.set_device_id(local_device_id);
-            new_ws.set_server_cursor(server_cursor);
-
-            // Re-apply the local pending operations the snapshot does not contain.
-            // One that no longer applies to the snapshot stays queued; the server
-            // decides on it when it is pushed.
-            new_ws.apply_remote_operations(&local_pending);
-            new_ws.sync_state.pending_operations = local_pending;
+            let snapshot: Workspace = serde_json::from_str(&json_str).map_err(|e| e.to_string())?;
+            // Keeps this device's ID and re-applies its queued operations.
+            let new_ws = handle
+                .workspace
+                .rebased_onto_snapshot(snapshot, server_cursor);
 
             new_ws.validate().map_err(|e| e.to_string())?;
             new_ws.save_json(&handle.path).map_err(|e| e.to_string())?;

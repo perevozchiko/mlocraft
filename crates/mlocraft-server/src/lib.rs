@@ -34,7 +34,7 @@ pub fn create_app(storage: DynStorage) -> Router {
 }
 
 pub fn create_app_with_config(storage: DynStorage, config: ServerConfig) -> Router {
-    let sync_service = Arc::new(SyncService::new(storage.clone()));
+    let sync_service = Arc::new(SyncService::new(storage.clone(), config.operations_kept));
     let login_throttle = Arc::new(throttle::LoginThrottle::new(
         config.login_max_failures,
         config.login_lockout,

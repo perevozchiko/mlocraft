@@ -43,6 +43,9 @@ pub struct ServerConfig {
     /// sends the whole workspace in one request. Other requests keep axum's
     /// default limit of 2 MiB.
     pub max_body_bytes: usize,
+    /// Operations kept per workspace for pulls. Older ones are compacted: a
+    /// device whose cursor is below them gets the workspace snapshot instead.
+    pub operations_kept: u64,
 }
 
 impl Default for ServerConfig {
@@ -53,6 +56,7 @@ impl Default for ServerConfig {
             login_lockout: Duration::from_secs(15 * 60),
             token_idle_timeout: Duration::from_secs(90 * DAY_SECS),
             max_body_bytes: 64 * MIB,
+            operations_kept: 10_000,
         }
     }
 }
@@ -85,6 +89,9 @@ impl ServerConfig {
                 .ok()
                 .and_then(|mib| mib.checked_mul(MIB))
                 .ok_or_else(|| "MLOCRAFT_MAX_BODY_MB is too large".to_string())?;
+        }
+        if let Some(n) = positive_number("MLOCRAFT_OPERATIONS_KEPT")? {
+            config.operations_kept = n;
         }
         Ok(config)
     }

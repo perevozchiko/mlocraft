@@ -913,7 +913,7 @@ final class WorkspaceStore: ObservableObject {
                 var rawError: UnsafeMutablePointer<CChar>?
                 var skipped: UInt64 = 0
                 try reloadFromDiskIfChanged()
-                guard let handle, json.withCString({ mlocraft_apply_remote_operations(handle, $0, nextCursor, &skipped, &rawError) }) else {
+                guard let handle, json.withCString({ mlocraft_apply_remote_operations(handle, $0, nextCursor, !hasMore, &skipped, &rawError) }) else {
                     throw bridgeError(rawError)
                 }
                 skippedCount += skipped

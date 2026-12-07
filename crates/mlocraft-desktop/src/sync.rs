@@ -1,4 +1,4 @@
-use mlocraft_core::{OperationRecord, Uuid, Workspace};
+use mlocraft_core::{OperationRecord, SkippedOperation, Uuid, Workspace};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::time::Duration;
 
@@ -253,6 +253,27 @@ impl SyncClient {
     }
 }
 
+/// Applies the result of [`SyncClient::sync`] to `local`, the workspace as it
+/// is now, which may hold edits made while the sync ran. Returns the new
+/// workspace and the pulled operations that could not be applied.
+pub fn apply_delta(local: &Workspace, delta: SyncDelta) -> (Workspace, Vec<SkippedOperation>) {
+    let mut workspace = local.clone();
+    workspace.acknowledge_operations_up_to(&delta.acknowledged, workspace.server_cursor());
+    if let Some(snapshot) = delta.snapshot {
+        // The server no longer keeps the operations after this device's
+        // cursor. The queued edits are re-applied on top of its snapshot.
+        return (
+            workspace.rebased_onto_snapshot(snapshot, delta.cursor),
+            Vec::new(),
+        );
+    }
+    let skipped = workspace.apply_remote_operations(&delta.operations);
+    workspace.set_server_cursor(delta.cursor);
+    // The pull reached the server's latest cursor.
+    workspace.forget_pulled_operation_ids();
+    (workspace, skipped)
+}
+
 /// Status line after a sync, naming changes that could not be exchanged.
 pub fn status_after_sync(rejected: usize, skipped: usize) -> String {
     let mut parts = Vec::new();
@@ -472,6 +493,82 @@ mod tests {
             "changes from other devices were not pulled after a rejection"
         );
         assert!(status_after_sync(delta.rejected.len(), 0).contains("rejected 1 local change"));
+        server.abort();
+    }
+
+    #[test]
+    fn a_device_behind_the_kept_operations_takes_the_snapshot_and_keeps_its_edits() {
+        use mlocraft_server::{config::ServerConfig, create_app_with_config};
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let storage = runtime.block_on(SqliteStorage::connect_memory()).unwrap();
+        let config = ServerConfig {
+            operations_kept: 1,
+            ..ServerConfig::default()
+        };
+        let app = create_app_with_config(Arc::new(storage), config);
+        let listener = runtime
+            .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
+            .unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = runtime.spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let client = SyncClient::new(&format!("http://{address}")).unwrap();
+        let create = |title: &str| WorkspaceCommand::CreateTask {
+            task_uuid: Uuid::new_v4(),
+            parent_uuid: None,
+            kind: TaskKind::Task,
+            title: title.into(),
+            initial_dates: None,
+            contexts: vec![],
+            flag_uuid: None,
+        };
+
+        let mut first = Workspace::new();
+        let first_bootstrap = client
+            .connect("sync_test", "a-long-test-password", true, &first)
+            .unwrap();
+        first.acknowledge_operations_up_to(&first_bootstrap.acknowledged, first.server_cursor());
+        let second_bootstrap = client
+            .connect(
+                "sync_test",
+                "a-long-test-password",
+                false,
+                &Workspace::new(),
+            )
+            .unwrap();
+        let mut second = second_bootstrap.workspace.expect("server snapshot");
+
+        for n in 0..3 {
+            first.apply_command(create(&format!("From A {n}"))).unwrap();
+            let delta = client.sync(&first_bootstrap.token, &first).unwrap();
+            first = apply_delta(&first, delta).0;
+        }
+        assert!(first.pending_operations().is_empty());
+        assert!(
+            first.sync_state.applied_operation_ids.is_empty(),
+            "pulled and acknowledged IDs are forgotten"
+        );
+
+        second.apply_command(create("Pushed by B")).unwrap();
+        let delta = client.sync(&second_bootstrap.token, &second).unwrap();
+        assert!(delta.snapshot.is_some(), "B is behind the kept operations");
+        // An edit made on B while the sync ran.
+        let during = second.apply_command(create("Made during sync")).unwrap();
+        let (second, skipped) = apply_delta(&second, delta);
+        assert!(skipped.is_empty());
+        let titles: Vec<&str> = second.tasks.values().map(|t| t.title.as_str()).collect();
+        for title in ["From A 0", "From A 2", "Pushed by B", "Made during sync"] {
+            assert!(titles.contains(&title), "{title} missing from {titles:?}");
+        }
+        assert_eq!(second.pending_operations(), std::slice::from_ref(&during));
+        assert_eq!(second.server_cursor(), 4);
+        second.validate().unwrap();
+
+        // The edit is pushed with the next sync and reaches A.
+        let delta = client.sync(&second_bootstrap.token, &second).unwrap();
+        assert_eq!(delta.acknowledged, vec![during.op_id]);
+        let delta = client.sync(&first_bootstrap.token, &first).unwrap();
+        let first = apply_delta(&first, delta).0;
+        assert!(first.tasks.values().any(|t| t.title == "Made during sync"));
         server.abort();
     }
 

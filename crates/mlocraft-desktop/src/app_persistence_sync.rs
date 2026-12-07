@@ -187,20 +187,8 @@ impl DesktopApp {
                 self.dirty = false;
             }
             Ok(SyncEvent::Delta(delta)) => {
-                let mut candidate = if let Some(snapshot) = delta.snapshot {
-                    if !self.workspace.pending_operations().is_empty() {
-                        self.sync_status =
-                            "Snapshot received while local edits are pending; retry later".into();
-                        return;
-                    }
-                    snapshot
-                } else {
-                    self.workspace.clone()
-                };
-                candidate
-                    .acknowledge_operations_up_to(&delta.acknowledged, candidate.server_cursor());
-                let skipped = candidate.apply_remote_operations(&delta.operations);
-                candidate.set_server_cursor(delta.cursor);
+                let rejected = delta.rejected.len();
+                let (candidate, skipped) = sync::apply_delta(&self.workspace, delta);
                 if let Err(error) = candidate
                     .validate()
                     .and_then(|_| candidate.save_json(&self.file_path))
@@ -212,7 +200,7 @@ impl DesktopApp {
                 self.persisted_baseline = self.workspace.clone();
                 self.undo_baseline = self.workspace.clone();
                 self.undo_history = UndoHistory::default();
-                self.sync_status = sync::status_after_sync(delta.rejected.len(), skipped.len());
+                self.sync_status = sync::status_after_sync(rejected, skipped.len());
             }
         }
     }

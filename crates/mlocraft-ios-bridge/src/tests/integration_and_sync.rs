@@ -234,6 +234,7 @@ fn sync_c_abi_lifecycle_round_trip() {
             handle_b,
             ops_to_apply.as_ptr(),
             2,
+            true,
             &mut skipped,
             &mut err
         ));
@@ -522,7 +523,14 @@ fn a_pulled_operation_that_cannot_apply_is_skipped_and_the_cursor_advances() {
     let mut skipped = 0;
     let mut err = std::ptr::null_mut();
     let ok = unsafe {
-        mlocraft_apply_remote_operations(&mut handle, json.as_ptr(), 7, &mut skipped, &mut err)
+        mlocraft_apply_remote_operations(
+            &mut handle,
+            json.as_ptr(),
+            7,
+            false,
+            &mut skipped,
+            &mut err,
+        )
     };
     assert!(ok, "the page must apply even with a failing operation");
     assert!(err.is_null());
@@ -533,6 +541,60 @@ fn a_pulled_operation_that_cannot_apply_is_skipped_and_the_cursor_advances() {
     let reopened = Workspace::load_json(&path).unwrap();
     assert_eq!(reopened.server_cursor(), 7);
     assert!(reopened.task_id_by_uuid(created).is_some());
+
+    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_file(format!("{}.bak", path.display()));
+}
+
+#[test]
+fn the_last_pulled_page_forgets_ids_no_pull_can_return() {
+    let path = std::env::temp_dir().join(format!("mlocraft-forget-ids-{}.json", Uuid::new_v4()));
+    let create = |title: &str| mlocraft_core::WorkspaceCommand::CreateTask {
+        task_uuid: Uuid::new_v4(),
+        parent_uuid: None,
+        kind: TaskKind::Task,
+        title: title.into(),
+        initial_dates: None,
+        contexts: Vec::new(),
+        flag_uuid: None,
+    };
+    let mut workspace = Workspace::new();
+    let queued = workspace.apply_command(create("Queued")).unwrap();
+    // An ID an earlier version kept after pulling it.
+    workspace
+        .sync_state
+        .applied_operation_ids
+        .insert(Uuid::new_v4());
+    let mut handle = Handle {
+        path: path.clone(),
+        workspace,
+        history: UndoHistory::default(),
+    };
+    let mut remote = Workspace::new();
+    let mut apply = |cursor: u64, pull_complete: bool| {
+        let page = vec![remote.apply_command(create("Remote")).unwrap()];
+        let json = CString::new(serde_json::to_string(&page).unwrap()).unwrap();
+        let mut skipped = 0;
+        let mut err = std::ptr::null_mut();
+        assert!(unsafe {
+            mlocraft_apply_remote_operations(
+                &mut handle,
+                json.as_ptr(),
+                cursor,
+                pull_complete,
+                &mut skipped,
+                &mut err,
+            )
+        });
+        handle.workspace.sync_state.applied_operation_ids.len()
+    };
+
+    assert_eq!(apply(1, false), 3, "a page with more to come keeps the IDs");
+    assert_eq!(apply(2, true), 1);
+    assert!(handle.workspace.is_operation_applied(&queued.op_id));
+    let reopened = Workspace::load_json(&path).unwrap();
+    assert_eq!(reopened.sync_state.applied_operation_ids.len(), 1);
+    assert_eq!(reopened.pending_operations().len(), 1);
 
     let _ = std::fs::remove_file(&path);
     let _ = std::fs::remove_file(format!("{}.bak", path.display()));

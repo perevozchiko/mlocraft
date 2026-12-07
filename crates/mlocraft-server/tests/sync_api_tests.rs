@@ -1037,3 +1037,115 @@ async fn test_concurrent_pushes_to_one_workspace_get_distinct_cursors() {
         pushes as usize
     );
 }
+
+async fn get_json(app: &axum::Router, uri: &str, token: &str) -> (StatusCode, Value) {
+    let req = Request::builder()
+        .uri(uri)
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .body(Body::empty())
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    let status = resp.status();
+    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+#[tokio::test]
+async fn test_old_operations_are_compacted_and_late_pulls_get_the_snapshot() {
+    let kept = 2;
+    let config = ServerConfig {
+        operations_kept: kept,
+        ..ServerConfig::default()
+    };
+    let app = create_app_with_config(test_storage().await, config);
+    let (_, auth) = post_json(&app, "/api/v1/auth/register", new_credentials()).await;
+    let token = auth["token"].as_str().unwrap();
+    let device_id = Uuid::parse_str(auth["device_id"].as_str().unwrap()).unwrap();
+
+    let mut local = Workspace::new();
+    local.set_device_id(device_id);
+    let workspace_id = local.workspace_id();
+    let (status, _) = send_json(
+        &app,
+        "/api/v1/workspaces",
+        token,
+        serde_json::json!({"name": "Long history", "initial_workspace": local}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let pushes: u64 = 5;
+    let mut ops = Vec::new();
+    for n in 0..pushes {
+        let op = local
+            .apply_command(WorkspaceCommand::CreateTask {
+                task_uuid: Uuid::new_v4(),
+                parent_uuid: None,
+                kind: TaskKind::Task,
+                title: format!("Task {n}"),
+                initial_dates: None,
+                contexts: vec![],
+                flag_uuid: None,
+            })
+            .unwrap();
+        let (status, body) = send_json(
+            &app,
+            &format!("/api/v1/workspaces/{workspace_id}/push"),
+            token,
+            serde_json::json!({"device_id": device_id, "base_cursor": n, "operations": [op]}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        ops.push(op);
+    }
+    let pull = |cursor: u64| format!("/api/v1/workspaces/{workspace_id}/pull?cursor={cursor}");
+
+    // A device at or above the compacted cursor still pulls operations.
+    let compacted = pushes - kept;
+    let (status, body) = get_json(&app, &pull(compacted), token).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["requires_snapshot"], false);
+    assert_eq!(body["operations"].as_array().unwrap().len(), kept as usize);
+    assert_eq!(body["server_cursor"], pushes);
+
+    // A device below it gets the snapshot, which contains every operation.
+    for cursor in [0, compacted - 1] {
+        let (status, body) = get_json(&app, &pull(cursor), token).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["requires_snapshot"], true, "cursor {cursor}");
+        assert!(body["operations"].as_array().unwrap().is_empty());
+        assert_eq!(body["server_cursor"], pushes);
+    }
+    let (_, snapshot) = get_json(
+        &app,
+        &format!("/api/v1/workspaces/{workspace_id}/snapshot"),
+        token,
+    )
+    .await;
+    assert_eq!(snapshot["server_cursor"], pushes);
+    assert_eq!(
+        snapshot["workspace"]["tasks"].as_object().unwrap().len(),
+        pushes as usize
+    );
+    // The server snapshot does not accumulate applied operation IDs.
+    assert_eq!(
+        snapshot["workspace"]["sync_state"]["applied_operation_ids"],
+        serde_json::json!([])
+    );
+
+    // A compacted operation pushed again, after a lost reply, is recognised
+    // and not applied a second time.
+    let (status, body) = send_json(
+        &app,
+        &format!("/api/v1/workspaces/{workspace_id}/push"),
+        token,
+        serde_json::json!({"device_id": device_id, "base_cursor": 0, "operations": [ops[0]]}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["applied_op_ids"], serde_json::json!([ops[0].op_id]));
+    assert_eq!(body["server_cursor"], pushes);
+}

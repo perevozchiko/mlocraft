@@ -66,6 +66,16 @@ impl PostgresStorage {
             );
 
             CREATE INDEX IF NOT EXISTS idx_pg_ops_ws_cursor ON operations (workspace_id, server_cursor);
+
+            -- Operations dropped from the log: their IDs keep pushes
+            -- idempotent and their highest cursor is where pulls start
+            -- needing the snapshot.
+            CREATE TABLE IF NOT EXISTS compacted_operations (
+                op_id TEXT PRIMARY KEY,
+                workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+                server_cursor BIGINT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_pg_compacted_ws_cursor ON compacted_operations (workspace_id, server_cursor);
             CREATE INDEX IF NOT EXISTS idx_pg_devices_token ON devices (token_hash);
             "#,
         )
@@ -480,7 +490,11 @@ impl Storage for PostgresStorage {
     }
 
     async fn get_latest_cursor(&self, workspace_id: Uuid) -> Result<u64, StorageError> {
-        let row = sqlx::query("SELECT MAX(server_cursor) FROM operations WHERE workspace_id = $1")
+        let row = sqlx::query(
+            "SELECT MAX(c) FROM (SELECT MAX(server_cursor) AS c FROM operations WHERE workspace_id = $1 \
+             UNION ALL SELECT MAX(server_cursor) AS c FROM compacted_operations WHERE workspace_id = $2) AS cursors",
+        )
+            .bind(workspace_id.to_string())
             .bind(workspace_id.to_string())
             .fetch_one(&self.pool)
             .await?;
@@ -490,11 +504,50 @@ impl Storage for PostgresStorage {
     }
 
     async fn is_operation_applied(&self, op_id: Uuid) -> Result<bool, StorageError> {
-        let row = sqlx::query("SELECT 1 FROM operations WHERE op_id = $1")
-            .bind(op_id.to_string())
-            .fetch_optional(&self.pool)
-            .await?;
+        let row = sqlx::query(
+            "SELECT 1 FROM operations WHERE op_id = $1 \
+             UNION ALL SELECT 1 FROM compacted_operations WHERE op_id = $2",
+        )
+        .bind(op_id.to_string())
+        .bind(op_id.to_string())
+        .fetch_optional(&self.pool)
+        .await?;
 
         Ok(row.is_some())
+    }
+
+    async fn compact_operations(
+        &self,
+        workspace_id: Uuid,
+        cursor: u64,
+    ) -> Result<(), StorageError> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query(
+            "INSERT INTO compacted_operations (op_id, workspace_id, server_cursor) \
+             SELECT op_id, workspace_id, server_cursor FROM operations \
+             WHERE workspace_id = $1 AND server_cursor <= $2",
+        )
+        .bind(workspace_id.to_string())
+        .bind(cursor as i64)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query("DELETE FROM operations WHERE workspace_id = $1 AND server_cursor <= $2")
+            .bind(workspace_id.to_string())
+            .bind(cursor as i64)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn get_compacted_cursor(&self, workspace_id: Uuid) -> Result<u64, StorageError> {
+        let row = sqlx::query(
+            "SELECT MAX(server_cursor) FROM compacted_operations WHERE workspace_id = $1",
+        )
+        .bind(workspace_id.to_string())
+        .fetch_one(&self.pool)
+        .await?;
+        let val: Option<i64> = row.get(0);
+        Ok(val.unwrap_or(0) as u64)
     }
 }

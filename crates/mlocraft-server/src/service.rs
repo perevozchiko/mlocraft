@@ -33,13 +33,17 @@ pub struct SyncService {
     /// and write the next one, so they must not interleave. Pushes to other
     /// workspaces do not wait for them.
     push_locks: std::sync::Mutex<HashMap<Uuid, Arc<Mutex<()>>>>,
+    /// Operations kept per workspace for pulls; see
+    /// [`crate::config::ServerConfig::operations_kept`].
+    operations_kept: u64,
 }
 
 impl SyncService {
-    pub fn new(storage: DynStorage) -> Self {
+    pub fn new(storage: DynStorage, operations_kept: u64) -> Self {
         Self {
             storage,
             push_locks: std::sync::Mutex::new(HashMap::new()),
+            operations_kept: operations_kept.max(1),
         }
     }
 
@@ -61,6 +65,10 @@ impl SyncService {
         // The uploaded snapshot is already authoritative. Its local queue must not
         // become a queue owned by the server or by a newly paired device.
         ws.sync_state.pending_operations.clear();
+        // The server finds pushed duplicates in its operation log, and a device
+        // joining from a snapshot keeps its own set, so a stored snapshot needs
+        // no applied operation IDs.
+        ws.sync_state.applied_operation_ids.clear();
         ws.validate()?;
 
         let workspace_id = ws.workspace_id;
@@ -221,6 +229,9 @@ impl SyncService {
         // 3. Save updated snapshot if operations were applied
         if !new_entries.is_empty() {
             revision += 1;
+            // Duplicates are found in the operation log, so the stored
+            // snapshot keeps no applied IDs; earlier versions kept them all.
+            workspace.sync_state.applied_operation_ids.clear();
             let snapshot_data = serde_json::to_string(&workspace)?;
             let new_snapshot = SnapshotRecord {
                 workspace_id,
@@ -232,6 +243,7 @@ impl SyncService {
             self.storage
                 .commit_sync_batch(&new_entries, &new_snapshot)
                 .await?;
+            self.compact(workspace_id, current_cursor).await;
         }
 
         Ok(PushResponse {
@@ -239,6 +251,21 @@ impl SyncService {
             applied_op_ids,
             rejected_op_ids,
         })
+    }
+
+    /// Compacts the operations of a workspace beyond the latest
+    /// `operations_kept`. The push is already committed, so a failure here is
+    /// logged and retried by the next push.
+    async fn compact(&self, workspace_id: Uuid, latest_cursor: u64) {
+        let Some(cursor) = latest_cursor.checked_sub(self.operations_kept) else {
+            return;
+        };
+        if cursor == 0 {
+            return;
+        }
+        if let Err(error) = self.storage.compact_operations(workspace_id, cursor).await {
+            tracing::warn!(%workspace_id, %error, "Could not compact the operation log");
+        }
     }
 
     pub async fn pull(
@@ -261,7 +288,17 @@ impl SyncService {
 
         let latest_cursor = self.storage.get_latest_cursor(workspace_id).await?;
 
-        // If client has cursor 0 and there are operations or large history, client might need snapshot
+        // Operations up to the compacted cursor are no longer kept: a device
+        // behind it takes the latest snapshot, which contains them.
+        if query.cursor < self.storage.get_compacted_cursor(workspace_id).await? {
+            return Ok(PullResponse {
+                server_cursor: latest_cursor,
+                operations: Vec::new(),
+                has_more: false,
+                requires_snapshot: true,
+            });
+        }
+
         let limit = query.limit.clamp(1, 500);
         let entries = self
             .storage
