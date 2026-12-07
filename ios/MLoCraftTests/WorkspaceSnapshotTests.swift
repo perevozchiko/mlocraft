@@ -536,6 +536,62 @@ final class WorkspaceSnapshotTests: XCTestCase {
         XCTAssertEqual((response as? [String: String])?["workspace_id"], "ok")
     }
 
+    /// H1: the first upload of a workspace must acknowledge only the operations
+    /// contained in the uploaded snapshot. An edit made while the upload is in
+    /// flight is not in it and has to stay queued for the next push.
+    @MainActor
+    func testInitialUploadKeepsEditsMadeDuringTheUploadQueued() async throws {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let store = WorkspaceStore(fileURL: tempDir.appendingPathComponent("workspace.json"))
+        XCTAssertTrue(store.create(title: "Before connecting", kind: .task))
+
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [SyncMockURLProtocol.self]
+        let session = URLSession(configuration: configuration)
+        let uploadStarted = expectation(description: "initial upload started")
+        let releaseUpload = DispatchSemaphore(value: 0)
+        defer {
+            releaseUpload.signal()
+            session.invalidateAndCancel()
+            SyncMockURLProtocol.handler = nil
+            SyncCredentials.clear()
+        }
+        SyncMockURLProtocol.handler = { request in
+            func reply(_ status: Int, _ json: String) -> (HTTPURLResponse, Data) {
+                let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil,
+                                               headerFields: ["Content-Type": "application/json"])!
+                return (response, Data(json.utf8))
+            }
+            switch (request.httpMethod ?? "GET", request.url?.path ?? "") {
+            case ("POST", "/api/v1/auth/register"): return reply(201, #"{"token":"session-token"}"#)
+            case ("POST", "/api/v1/devices/pair"): return reply(201, #"{"device_token":"device-token"}"#)
+            case ("GET", "/api/v1/workspaces"): return reply(200, "[]")
+            case ("POST", "/api/v1/workspaces"):
+                uploadStarted.fulfill()
+                _ = releaseUpload.wait(timeout: .now() + 10)
+                return reply(201, "{}")
+            default:
+                // Pushing fails, so whatever is still queued stays visible below.
+                return reply(503, #"{"error":"unavailable in this test"}"#)
+            }
+        }
+        store.makeSyncTransport = { try SyncTransport($0, session: session) }
+
+        let connecting = Task {
+            await store.connectSync(serverAddress: "https://sync.example.com", username: "owner",
+                                    password: "secret", register: true)
+        }
+        await fulfillment(of: [uploadStarted], timeout: 10)
+        XCTAssertTrue(store.create(title: "Added during upload", kind: .task))
+        releaseUpload.signal()
+        await connecting.value
+
+        XCTAssertGreaterThan(store.syncPendingCount, 0,
+                             "the edit made during the upload was acknowledged without being sent")
+    }
+
     @MainActor
     func testStoreCreateStarTrashUndo() throws {
         let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

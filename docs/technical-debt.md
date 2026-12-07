@@ -12,7 +12,7 @@ Original severity describes potential impact. Current priority and implementatio
 
 | Stable ID | Finding | Original severity | Current priority | Status | Implementation trigger |
 | --- | --- | --- | --- | --- | --- |
-| [H1](#h1-ios-bootstrap-synchronization-race) | iOS bootstrap synchronization race | High | Deferred | Deferred | Before synchronization is enabled for real multi-device use |
+| [H1](#h1-ios-bootstrap-synchronization-race) | iOS bootstrap synchronization race | High | High | Resolved | Fixed by acknowledging only the operations in the uploaded snapshot |
 | [H2](#h2-postgresql-initialization) | PostgreSQL initialization | High | High | Resolved | Fixed via `sqlx::raw_sql` for the schema batch; covered by the PostgreSQL CI job |
 | [M1](#m1-nullable-fields-cannot-be-cleared) | Nullable fields cannot be cleared | Medium | Medium | Resolved | Fixed via `deserialize_nullable_option` for `reminder_at`, `effort_points`, `recurrence`, `review_date`, `review_interval_days` |
 | [M2](#m2-cli-mutations-bypass-synchronization) | CLI mutations bypass synchronization | Medium | Deferred | Deferred | Before CLI changes are expected to synchronize across devices |
@@ -29,10 +29,11 @@ The original independent audit report, with its reproduction details and verific
 ## H1: iOS bootstrap synchronization race
 
 - **Original severity:** High.
-- **Current development priority:** Deferred.
-- **Status:** Deferred.
+- **Current development priority:** High; completed.
+- **Status:** Resolved.
 - **Affected components:** iOS synchronization, `WorkspaceStore`, and bootstrap acknowledgment; [ios/MLoCraft/WorkspaceStore.swift](../ios/MLoCraft/WorkspaceStore.swift), audit-time lines 757–761.
 - **Classification:** Confirmed inherited runtime defect. See audit finding H1.
+- **Resolution:** On 2026-12-07 `connectSync` was changed to export the snapshot and read the IDs of the pending operations together, before the upload suspends, and to acknowledge only those IDs. Operations created during the upload stay queued and are pushed by the following `syncNow`. `WorkspaceStore.makeSyncTransport` lets tests substitute the HTTP session. Regression test `testInitialUploadKeepsEditsMadeDuringTheUploadQueued` holds the upload response, creates a task meanwhile and requires a non-empty queue afterwards; it fails on the previous code and passes with the fix on the iOS 27 simulator. The desktop client was not affected: it uploads a clone of the workspace and acknowledges the operation IDs of that clone.
 
 **Problem and potential impact:** The initial workspace upload serializes a snapshot and then awaits the server response. After the response, the store reads the current pending-operation queue and acknowledges all of it. Operations created during the await can therefore be acknowledged even though they were absent from the uploaded snapshot. The local changes remain, but their synchronization operations are lost and other devices may never receive them. Main-actor isolation does not prevent this logical race across an asynchronous suspension.
 
@@ -84,7 +85,7 @@ The original independent audit report, with its reproduction details and verific
 
 **Original audit evidence:** A compiled C ABI probe set a reminder, effort of 5, daily recurrence, and time required of 30, then sent `null` for all four. Reminder, effort, and recurrence remained unchanged; time required cleared correctly through the existing `deserialize_nullable_option` mechanism. The same DTO and update behavior existed before refactoring.
 
-**Resolution scope:** Fixed while reviewing and stabilizing the iOS editor on 2026-10-23. H1 and M2 remain deferred; H2 was resolved on 2026-12-07.
+**Resolution scope:** Fixed while reviewing and stabilizing the iOS editor on 2026-10-23. M2 remains deferred; H1 and H2 were resolved on 2026-12-07.
 
 **Implemented behavior:** Omitted fields preserve values, explicit `null` clears them, and supplied values replace them without changing unrelated metadata.
 

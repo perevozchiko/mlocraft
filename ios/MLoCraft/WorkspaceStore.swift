@@ -11,6 +11,8 @@ final class WorkspaceStore: ObservableObject {
     @Published private(set) var syncStatus = "Not connected"
     @Published private(set) var syncLastRun: Date?
     @Published private(set) var syncPendingCount = 0
+    /// Creates the HTTP transport for sync requests; tests substitute a mock session.
+    var makeSyncTransport: (URL) throws -> SyncTransport = { try SyncTransport($0) }
     @Published private(set) var syncDevices: [SyncDevice] = []
     @Published private(set) var syncIsRunning = false
     private var handle: OpaquePointer?
@@ -813,7 +815,7 @@ final class WorkspaceStore: ObservableObject {
             guard let url = URL(string: serverAddress.trimmingCharacters(in: .whitespacesAndNewlines)) else {
                 throw SyncFailure.invalidURL
             }
-            let transport = try SyncTransport(url)
+            let transport = try makeSyncTransport(url)
             let info = try readSyncInfo()
             let authPath = register ? "/api/v1/auth/register" : "/api/v1/auth/login"
             let auth = try syncDictionary(await transport.request(authPath, method: "POST", body: [
@@ -830,11 +832,15 @@ final class WorkspaceStore: ObservableObject {
                 throw SyncFailure.invalidResponse
             }
             if workspaces.isEmpty {
+                // Take the snapshot and the IDs of the operations it contains together,
+                // before the upload suspends. Edits made while the request is in flight are
+                // not in the snapshot; they must stay queued and be pushed afterwards.
+                let initialWorkspace = try exportSyncSnapshot()
+                let uploadedOperationIDs = try readPendingOperations().compactMap { $0["op_id"] as? String }
                 _ = try await transport.request("/api/v1/workspaces", method: "POST", token: deviceToken, body: [
-                    "name": "My Workspace", "initial_workspace": try exportSyncSnapshot()
+                    "name": "My Workspace", "initial_workspace": initialWorkspace
                 ])
-                let ids = try readPendingOperations().compactMap { $0["op_id"] as? String }
-                try acknowledgeSyncOperations(ids, cursor: info.server_cursor)
+                try acknowledgeSyncOperations(uploadedOperationIDs, cursor: info.server_cursor)
             } else {
                 let matching = workspaces.first { ($0["workspace_id"] as? String)?.lowercased() == info.workspace_id.uuidString.lowercased() }
                 if matching == nil {
@@ -870,7 +876,7 @@ final class WorkspaceStore: ObservableObject {
         defer { syncIsRunning = false }
         do {
             try reloadFromDiskIfChanged()
-            let transport = try SyncTransport(url)
+            let transport = try makeSyncTransport(url)
             var info = try readSyncInfo()
             let prefix = "/api/v1/workspaces/\(info.workspace_id.uuidString.lowercased())"
             let pending = try readPendingOperations()
@@ -924,7 +930,7 @@ final class WorkspaceStore: ObservableObject {
     func loadSyncDevices() async {
         guard let url = SyncCredentials.serverURL, let token = SyncCredentials.token else { return }
         do {
-            let response = try await SyncTransport(url).request("/api/v1/devices", token: token)
+            let response = try await makeSyncTransport(url).request("/api/v1/devices", token: token)
             let data = try JSONSerialization.data(withJSONObject: response)
             syncDevices = try JSONDecoder().decode([SyncDevice].self, from: data)
         } catch {
