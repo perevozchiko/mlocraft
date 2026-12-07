@@ -4,6 +4,7 @@ pub mod handlers;
 pub mod models;
 pub mod service;
 pub mod storage;
+pub mod throttle;
 
 use auth::AuthContext;
 use axum::{
@@ -33,11 +34,17 @@ pub fn create_app(storage: DynStorage) -> Router {
 
 pub fn create_app_with_config(storage: DynStorage, config: ServerConfig) -> Router {
     let sync_service = Arc::new(SyncService::new(storage.clone()));
+    let login_throttle = Arc::new(throttle::LoginThrottle::new(
+        config.login_max_failures,
+        config.login_lockout,
+    ));
     let state = AppState {
         storage,
         sync_service,
         config: Arc::new(config),
         registration_lock: Arc::new(tokio::sync::Mutex::new(())),
+        password_hasher: auth::PasswordHasher::for_available_cpus(),
+        login_throttle,
     };
 
     Router::new()

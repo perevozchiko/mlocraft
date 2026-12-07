@@ -517,6 +517,7 @@ fn new_credentials() -> Value {
 async fn app_with_registration(policy: RegistrationPolicy) -> axum::Router {
     let config = ServerConfig {
         registration: policy,
+        ..ServerConfig::default()
     };
     create_app_with_config(test_storage().await, config)
 }
@@ -569,4 +570,64 @@ async fn test_concurrent_first_registrations_create_one_account() {
         }
     }
     assert_eq!(created, 1);
+}
+
+#[tokio::test]
+async fn test_repeated_failed_logins_lock_the_username() {
+    let config = ServerConfig {
+        login_max_failures: 2,
+        ..ServerConfig::default()
+    };
+    let app = create_app_with_config(test_storage().await, config);
+    let credentials = new_credentials();
+    let (status, _) = post_json(&app, "/api/v1/auth/register", credentials.clone()).await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let mut wrong = credentials.clone();
+    wrong["password"] = "wrong password".into();
+    for _ in 0..2 {
+        let (status, _) = post_json(&app, "/api/v1/auth/login", wrong.clone()).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+
+    // Locked now: even the right password is refused, with Retry-After.
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri("/api/v1/auth/login")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(serde_json::to_vec(&credentials).unwrap()))
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::TOO_MANY_REQUESTS);
+    let retry_after: u64 = resp.headers()[header::RETRY_AFTER]
+        .to_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!(retry_after > 0);
+
+    // Other usernames, known or not, are unaffected.
+    let (status, _) = post_json(&app, "/api/v1/auth/login", new_credentials()).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn test_successful_login_resets_failed_attempts() {
+    let config = ServerConfig {
+        login_max_failures: 2,
+        ..ServerConfig::default()
+    };
+    let app = create_app_with_config(test_storage().await, config);
+    let credentials = new_credentials();
+    post_json(&app, "/api/v1/auth/register", credentials.clone()).await;
+    let mut wrong = credentials.clone();
+    wrong["password"] = "wrong password".into();
+
+    post_json(&app, "/api/v1/auth/login", wrong.clone()).await;
+    let (status, _) = post_json(&app, "/api/v1/auth/login", credentials.clone()).await;
+    assert_eq!(status, StatusCode::OK);
+    // The earlier failure no longer counts towards the lockout.
+    post_json(&app, "/api/v1/auth/login", wrong).await;
+    let (status, _) = post_json(&app, "/api/v1/auth/login", credentials).await;
+    assert_eq!(status, StatusCode::OK);
 }

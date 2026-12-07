@@ -1,5 +1,7 @@
 //! Server settings read from the environment.
 
+use std::time::Duration;
+
 /// Who may create an account through `POST /api/v1/auth/register`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum RegistrationPolicy {
@@ -25,9 +27,23 @@ impl RegistrationPolicy {
     }
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct ServerConfig {
     pub registration: RegistrationPolicy,
+    /// Failed logins for one username before it is locked out.
+    pub login_max_failures: u32,
+    /// How long failed logins are counted and a lockout lasts.
+    pub login_lockout: Duration,
+}
+
+impl Default for ServerConfig {
+    fn default() -> Self {
+        Self {
+            registration: RegistrationPolicy::default(),
+            login_max_failures: 5,
+            login_lockout: Duration::from_secs(15 * 60),
+        }
+    }
 }
 
 impl ServerConfig {
@@ -43,7 +59,26 @@ impl ServerConfig {
                 )
             })?;
         }
+        if let Some(n) = positive_number("MLOCRAFT_LOGIN_MAX_FAILURES")? {
+            config.login_max_failures = u32::try_from(n)
+                .map_err(|_| "MLOCRAFT_LOGIN_MAX_FAILURES is too large".to_string())?;
+        }
+        if let Some(minutes) = positive_number("MLOCRAFT_LOGIN_LOCKOUT_MINUTES")? {
+            config.login_lockout = Duration::from_secs(minutes.saturating_mul(60));
+        }
         Ok(config)
+    }
+}
+
+fn positive_number(var: &str) -> Result<Option<u64>, String> {
+    match std::env::var(var) {
+        Ok(value) => match value.trim().parse::<u64>() {
+            Ok(n) if n > 0 => Ok(Some(n)),
+            _ => Err(format!(
+                "Invalid {var}={value:?}; expected a positive number"
+            )),
+        },
+        Err(_) => Ok(None),
     }
 }
 

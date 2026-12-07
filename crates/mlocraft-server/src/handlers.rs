@@ -1,6 +1,4 @@
-use crate::auth::{
-    generate_token, hash_password, hash_token, verify_password, AuthenticatedDevice,
-};
+use crate::auth::{generate_token, hash_token, AuthenticatedDevice, PasswordHasher};
 use crate::config::{RegistrationPolicy, ServerConfig};
 use crate::models::{
     Account, AuthResponse, CreateWorkspaceRequest, Device, DeviceDto, ErrorResponse, LoginRequest,
@@ -8,10 +6,11 @@ use crate::models::{
 };
 use crate::service::SyncService;
 use crate::storage::DynStorage;
+use crate::throttle::LoginThrottle;
 use axum::{
     extract::{Path, Query, State},
-    http::StatusCode,
-    response::IntoResponse,
+    http::{header, StatusCode},
+    response::{IntoResponse, Response},
     Json,
 };
 use chrono::Utc;
@@ -26,6 +25,8 @@ pub struct AppState {
     /// Serialises the registration policy check with account creation, so
     /// two concurrent requests cannot both become the first account.
     pub registration_lock: Arc<tokio::sync::Mutex<()>>,
+    pub password_hasher: PasswordHasher,
+    pub login_throttle: Arc<LoginThrottle>,
 }
 
 pub async fn health_check() -> impl IntoResponse {
@@ -86,7 +87,7 @@ pub async fn register(
 
     let account_id = Uuid::new_v4();
     let salt = account_id.to_string();
-    let password_hash = hash_password(&req.password, &salt);
+    let password_hash = state.password_hasher.hash(req.password.clone(), salt).await;
 
     let account = Account {
         id: account_id,
@@ -139,41 +140,63 @@ pub async fn register(
     ))
 }
 
+pub enum LoginError {
+    Throttled(std::time::Duration),
+    InvalidCredentials,
+    Internal(String),
+}
+
+impl IntoResponse for LoginError {
+    fn into_response(self) -> Response {
+        let body = |error: String| Json(ErrorResponse { error });
+        match self {
+            Self::Throttled(wait) => (
+                StatusCode::TOO_MANY_REQUESTS,
+                [(header::RETRY_AFTER, wait.as_secs().max(1).to_string())],
+                body("Too many failed login attempts; try again later".into()),
+            )
+                .into_response(),
+            Self::InvalidCredentials => (
+                StatusCode::UNAUTHORIZED,
+                body("Invalid username or password".into()),
+            )
+                .into_response(),
+            Self::Internal(error) => {
+                (StatusCode::INTERNAL_SERVER_ERROR, body(error)).into_response()
+            }
+        }
+    }
+}
+
 pub async fn login(
     State(state): State<AppState>,
     Json(req): Json<LoginRequest>,
-) -> Result<impl IntoResponse, (StatusCode, Json<ErrorResponse>)> {
+) -> Result<impl IntoResponse, LoginError> {
     let username = req.username.trim();
+    if let Some(wait) = state.login_throttle.retry_after(username) {
+        return Err(LoginError::Throttled(wait));
+    }
+
     let account = state
         .storage
         .find_account_by_username(username)
         .await
-        .map_err(|e| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(ErrorResponse {
-                    error: e.to_string(),
-                }),
-            )
-        })?
-        .ok_or_else(|| {
-            (
-                StatusCode::UNAUTHORIZED,
-                Json(ErrorResponse {
-                    error: "Invalid username or password".into(),
-                }),
-            )
-        })?;
+        .map_err(|e| LoginError::Internal(e.to_string()))?;
 
-    let salt = account.id.to_string();
-    if !verify_password(&req.password, &salt, &account.password_hash) {
-        return Err((
-            StatusCode::UNAUTHORIZED,
-            Json(ErrorResponse {
-                error: "Invalid username or password".into(),
-            }),
-        ));
-    }
+    // Unknown usernames take the same path and time as wrong passwords.
+    let salt = account
+        .as_ref()
+        .map_or_else(|| Uuid::nil().to_string(), |a| a.id.to_string());
+    let stored_hash = account.as_ref().map(|a| a.password_hash.clone());
+    let password_ok = state
+        .password_hasher
+        .verify(req.password.clone(), salt, stored_hash)
+        .await;
+    let Some(account) = account.filter(|_| password_ok) else {
+        state.login_throttle.record_failure(username);
+        return Err(LoginError::InvalidCredentials);
+    };
+    state.login_throttle.reset(username);
 
     // Issue a session token via an authenticated session device
     let device_id = Uuid::new_v4();
@@ -190,14 +213,11 @@ pub async fn login(
         revoked: false,
     };
 
-    state.storage.create_device(&device).await.map_err(|e| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(ErrorResponse {
-                error: e.to_string(),
-            }),
-        )
-    })?;
+    state
+        .storage
+        .create_device(&device)
+        .await
+        .map_err(|e| LoginError::Internal(e.to_string()))?;
 
     Ok(Json(AuthResponse {
         account_id: account.id,

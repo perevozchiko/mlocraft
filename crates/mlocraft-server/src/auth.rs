@@ -9,7 +9,70 @@ use axum::{
 use ring::pbkdf2;
 use sha2::{Digest, Sha256};
 use std::num::NonZeroU32;
+use std::sync::Arc;
+use tokio::sync::Semaphore;
 use uuid::Uuid;
+
+/// A well-formed hash that matches no password. Verifying against it costs
+/// as much as a real check, so unknown usernames are not faster to reject.
+const DUMMY_PASSWORD_HASH: &str =
+    "pbkdf2-sha256-600000$0000000000000000000000000000000000000000000000000000000000000000";
+
+/// Runs PBKDF2 on the blocking thread pool, a bounded number at a time.
+///
+/// A password check takes hundreds of milliseconds of CPU. Run directly in a
+/// handler it would stall an async worker, and a burst of login attempts
+/// would stop the server from answering sync requests.
+#[derive(Clone)]
+pub struct PasswordHasher {
+    permits: Arc<Semaphore>,
+}
+
+impl PasswordHasher {
+    pub fn new(max_concurrent: usize) -> Self {
+        Self {
+            permits: Arc::new(Semaphore::new(max_concurrent.max(1))),
+        }
+    }
+
+    /// One concurrent check per available CPU.
+    pub fn for_available_cpus() -> Self {
+        Self::new(std::thread::available_parallelism().map_or(2, |n| n.get()))
+    }
+
+    pub async fn hash(&self, password: String, salt: String) -> String {
+        self.run(move || hash_password(&password, &salt)).await
+    }
+
+    /// Verifies `password`; with no stored hash (unknown user) it still does
+    /// the full amount of work and returns false.
+    pub async fn verify(
+        &self,
+        password: String,
+        salt: String,
+        expected_hash: Option<String>,
+    ) -> bool {
+        self.run(move || match expected_hash {
+            Some(hash) => verify_password(&password, &salt, &hash),
+            None => {
+                verify_password(&password, &salt, DUMMY_PASSWORD_HASH);
+                false
+            }
+        })
+        .await
+    }
+
+    async fn run<T: Send + 'static>(&self, work: impl FnOnce() -> T + Send + 'static) -> T {
+        let _permit = self
+            .permits
+            .acquire()
+            .await
+            .expect("password hasher semaphore is never closed");
+        tokio::task::spawn_blocking(work)
+            .await
+            .expect("password hashing task panicked")
+    }
+}
 
 pub fn hash_password(password: &str, salt: &str) -> String {
     let mut key = [0u8; 32];
