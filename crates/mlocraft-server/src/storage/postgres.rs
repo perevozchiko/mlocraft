@@ -103,12 +103,10 @@ impl Storage for PostgresStorage {
         .await?;
 
         if let Some(r) = row {
-            let id = Uuid::parse_str(&r.get::<String, _>(0)).unwrap_or_default();
+            let id = parse_uuid(&r.get::<String, _>(0))?;
             let username: String = r.get(1);
             let password_hash: String = r.get(2);
-            let created_at = DateTime::parse_from_rfc3339(&r.get::<String, _>(3))
-                .map(|dt| dt.with_timezone(&Utc))
-                .unwrap_or_else(|_| Utc::now());
+            let created_at = parse_time(&r.get::<String, _>(3))?;
 
             Ok(Some(Account {
                 id,
@@ -137,12 +135,10 @@ impl Storage for PostgresStorage {
         .await?;
 
         if let Some(r) = row {
-            let id = Uuid::parse_str(&r.get::<String, _>(0)).unwrap_or_default();
+            let id = parse_uuid(&r.get::<String, _>(0))?;
             let username: String = r.get(1);
             let password_hash: String = r.get(2);
-            let created_at = DateTime::parse_from_rfc3339(&r.get::<String, _>(3))
-                .map(|dt| dt.with_timezone(&Utc))
-                .unwrap_or_else(|_| Utc::now());
+            let created_at = parse_time(&r.get::<String, _>(3))?;
 
             Ok(Some(Account {
                 id,
@@ -178,16 +174,12 @@ impl Storage for PostgresStorage {
             .await?;
 
         if let Some(r) = row {
-            let id = Uuid::parse_str(&r.get::<String, _>(0)).unwrap_or_default();
-            let account_id = Uuid::parse_str(&r.get::<String, _>(1)).unwrap_or_default();
+            let id = parse_uuid(&r.get::<String, _>(0))?;
+            let account_id = parse_uuid(&r.get::<String, _>(1))?;
             let device_name: String = r.get(2);
             let token_hash: String = r.get(3);
-            let paired_at = DateTime::parse_from_rfc3339(&r.get::<String, _>(4))
-                .map(|dt| dt.with_timezone(&Utc))
-                .unwrap_or_else(|_| Utc::now());
-            let last_seen_at = DateTime::parse_from_rfc3339(&r.get::<String, _>(5))
-                .map(|dt| dt.with_timezone(&Utc))
-                .unwrap_or_else(|_| Utc::now());
+            let paired_at = parse_time(&r.get::<String, _>(4))?;
+            let last_seen_at = parse_time(&r.get::<String, _>(5))?;
             let revoked: bool = r.get(6);
 
             Ok(Some(Device {
@@ -214,16 +206,12 @@ impl Storage for PostgresStorage {
             .await?;
 
         if let Some(r) = row {
-            let id = Uuid::parse_str(&r.get::<String, _>(0)).unwrap_or_default();
-            let account_id = Uuid::parse_str(&r.get::<String, _>(1)).unwrap_or_default();
+            let id = parse_uuid(&r.get::<String, _>(0))?;
+            let account_id = parse_uuid(&r.get::<String, _>(1))?;
             let device_name: String = r.get(2);
             let token_hash: String = r.get(3);
-            let paired_at = DateTime::parse_from_rfc3339(&r.get::<String, _>(4))
-                .map(|dt| dt.with_timezone(&Utc))
-                .unwrap_or_else(|_| Utc::now());
-            let last_seen_at = DateTime::parse_from_rfc3339(&r.get::<String, _>(5))
-                .map(|dt| dt.with_timezone(&Utc))
-                .unwrap_or_else(|_| Utc::now());
+            let paired_at = parse_time(&r.get::<String, _>(4))?;
+            let last_seen_at = parse_time(&r.get::<String, _>(5))?;
             let revoked: bool = r.get(6);
 
             Ok(Some(Device {
@@ -257,16 +245,12 @@ impl Storage for PostgresStorage {
 
         let mut devices = Vec::new();
         for r in rows {
-            let id = Uuid::parse_str(&r.get::<String, _>(0)).unwrap_or_default();
-            let account_id = Uuid::parse_str(&r.get::<String, _>(1)).unwrap_or_default();
+            let id = parse_uuid(&r.get::<String, _>(0))?;
+            let account_id = parse_uuid(&r.get::<String, _>(1))?;
             let device_name: String = r.get(2);
             let token_hash: String = r.get(3);
-            let paired_at = DateTime::parse_from_rfc3339(&r.get::<String, _>(4))
-                .map(|dt| dt.with_timezone(&Utc))
-                .unwrap_or_else(|_| Utc::now());
-            let last_seen_at = DateTime::parse_from_rfc3339(&r.get::<String, _>(5))
-                .map(|dt| dt.with_timezone(&Utc))
-                .unwrap_or_else(|_| Utc::now());
+            let paired_at = parse_time(&r.get::<String, _>(4))?;
+            let last_seen_at = parse_time(&r.get::<String, _>(5))?;
             let revoked: bool = r.get(6);
 
             devices.push(Device {
@@ -314,12 +298,10 @@ impl Storage for PostgresStorage {
 
         let mut list = Vec::new();
         for r in rows {
-            let id = Uuid::parse_str(&r.get::<String, _>(0)).unwrap_or_default();
-            let account_id = Uuid::parse_str(&r.get::<String, _>(1)).unwrap_or_default();
+            let id = parse_uuid(&r.get::<String, _>(0))?;
+            let account_id = parse_uuid(&r.get::<String, _>(1))?;
             let name: String = r.get(2);
-            let created_at = DateTime::parse_from_rfc3339(&r.get::<String, _>(3))
-                .map(|dt| dt.with_timezone(&Utc))
-                .unwrap_or_else(|_| Utc::now());
+            let created_at = parse_time(&r.get::<String, _>(3))?;
 
             list.push(WorkspaceRecord {
                 id,
@@ -339,12 +321,10 @@ impl Storage for PostgresStorage {
                 .await?;
 
         if let Some(r) = row {
-            let id = Uuid::parse_str(&r.get::<String, _>(0)).unwrap_or_default();
-            let account_id = Uuid::parse_str(&r.get::<String, _>(1)).unwrap_or_default();
+            let id = parse_uuid(&r.get::<String, _>(0))?;
+            let account_id = parse_uuid(&r.get::<String, _>(1))?;
             let name: String = r.get(2);
-            let created_at = DateTime::parse_from_rfc3339(&r.get::<String, _>(3))
-                .map(|dt| dt.with_timezone(&Utc))
-                .unwrap_or_else(|_| Utc::now());
+            let created_at = parse_time(&r.get::<String, _>(3))?;
 
             Ok(Some(WorkspaceRecord {
                 id,
@@ -367,13 +347,11 @@ impl Storage for PostgresStorage {
             .await?;
 
         if let Some(r) = row {
-            let workspace_id = Uuid::parse_str(&r.get::<String, _>(0)).unwrap_or_default();
+            let workspace_id = parse_uuid(&r.get::<String, _>(0))?;
             let revision = r.get::<i64, _>(1) as u64;
             let server_cursor = r.get::<i64, _>(2) as u64;
             let snapshot_data: String = r.get(3);
-            let created_at = DateTime::parse_from_rfc3339(&r.get::<String, _>(4))
-                .map(|dt| dt.with_timezone(&Utc))
-                .unwrap_or_else(|_| Utc::now());
+            let created_at = parse_time(&r.get::<String, _>(4))?;
 
             Ok(Some(SnapshotRecord {
                 workspace_id,
@@ -478,16 +456,14 @@ impl Storage for PostgresStorage {
 
         let mut list = Vec::new();
         for r in rows {
-            let op_id = Uuid::parse_str(&r.get::<String, _>(0)).unwrap_or_default();
-            let workspace_id = Uuid::parse_str(&r.get::<String, _>(1)).unwrap_or_default();
-            let device_id = Uuid::parse_str(&r.get::<String, _>(2)).unwrap_or_default();
+            let op_id = parse_uuid(&r.get::<String, _>(0))?;
+            let workspace_id = parse_uuid(&r.get::<String, _>(1))?;
+            let device_id = parse_uuid(&r.get::<String, _>(2))?;
             let server_cursor = r.get::<i64, _>(3) as u64;
             let client_lamport_clock = r.get::<i64, _>(4) as u64;
             let timestamp: String = r.get(5);
             let command_json: String = r.get(6);
-            let created_at = DateTime::parse_from_rfc3339(&r.get::<String, _>(7))
-                .map(|dt| dt.with_timezone(&Utc))
-                .unwrap_or_else(|_| Utc::now());
+            let created_at = parse_time(&r.get::<String, _>(7))?;
 
             list.push(OperationEntry {
                 op_id,

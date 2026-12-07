@@ -13,6 +13,21 @@ pub enum StorageError {
     Serialization(#[from] serde_json::Error),
     #[error("Not found: {0}")]
     NotFound(String),
+    #[error("Stored value is invalid: {0}")]
+    Corrupt(String),
+}
+
+/// Parses a stored UUID. A damaged value is an error rather than the nil UUID.
+fn parse_uuid(value: &str) -> Result<Uuid, StorageError> {
+    Uuid::parse_str(value).map_err(|_| StorageError::Corrupt(format!("UUID {value:?}")))
+}
+
+/// Parses a stored RFC 3339 time. A damaged value is an error rather than the
+/// current time, which would, for one, keep an idle device token alive.
+fn parse_time(value: &str) -> Result<DateTime<Utc>, StorageError> {
+    DateTime::parse_from_rfc3339(value)
+        .map(|time| time.with_timezone(&Utc))
+        .map_err(|_| StorageError::Corrupt(format!("time {value:?}")))
 }
 
 #[async_trait::async_trait]

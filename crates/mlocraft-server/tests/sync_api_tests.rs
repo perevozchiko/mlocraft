@@ -947,3 +947,24 @@ async fn test_signing_in_with_a_device_issues_its_token_without_session_devices(
         ["Laptop", "Phone", "Web/API Session"]
     );
 }
+
+#[tokio::test]
+async fn test_damaged_stored_values_are_errors_not_defaults() {
+    let pool = sqlx::SqlitePool::connect("sqlite::memory:").await.unwrap();
+    let storage: DynStorage = Arc::new(SqliteStorage::new(pool.clone()).await.unwrap());
+    let app = create_app(storage.clone());
+    // A fresh token. No request is made before the damage below: the
+    // last-seen update it triggers runs in the background and could undo it.
+    let token = device_token_idle_for(&storage, 0).await;
+
+    // A damaged last-seen time used to read as "now", which kept the token
+    // alive however long the device had been idle.
+    sqlx::query("UPDATE devices SET last_seen_at = 'damaged'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        get_with_token(&app, "/api/v1/devices", &token).await,
+        StatusCode::INTERNAL_SERVER_ERROR
+    );
+}

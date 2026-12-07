@@ -62,7 +62,13 @@ impl OperationEntry {
                 .or_else(|_| {
                     chrono::NaiveDateTime::parse_from_str(&self.timestamp, "%Y-%m-%dT%H:%M:%S")
                 })
-                .unwrap_or_else(|_| Utc::now().naive_utc());
+                .map_err(|_| {
+                    // Not the current time: that would reorder the operation.
+                    serde::de::Error::custom(format!(
+                        "invalid stored operation timestamp {:?}",
+                        self.timestamp
+                    ))
+                })?;
 
         Ok(OperationRecord {
             op_id: self.op_id,
@@ -191,4 +197,37 @@ pub struct SnapshotResponse {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ErrorResponse {
     pub error: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(timestamp: &str) -> OperationEntry {
+        OperationEntry {
+            op_id: Uuid::new_v4(),
+            workspace_id: Uuid::new_v4(),
+            device_id: Uuid::new_v4(),
+            server_cursor: 1,
+            client_lamport_clock: 1,
+            timestamp: timestamp.into(),
+            command_json: serde_json::to_string(&WorkspaceCommand::EnsureInbox {
+                task_uuid: Uuid::new_v4(),
+            })
+            .unwrap(),
+            created_at: Utc::now(),
+        }
+    }
+
+    #[test]
+    fn stored_timestamps_parse_and_damaged_ones_are_errors() {
+        let time = chrono::NaiveDate::from_ymd_opt(2026, 12, 7)
+            .unwrap()
+            .and_hms_milli_opt(10, 30, 0, 250)
+            .unwrap();
+        // The format push stores.
+        let record = entry(&time.to_string()).to_operation_record().unwrap();
+        assert_eq!(record.timestamp, time);
+        assert!(entry("not a time").to_operation_record().is_err());
+    }
 }
