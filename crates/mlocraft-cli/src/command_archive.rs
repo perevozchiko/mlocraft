@@ -7,6 +7,7 @@ pub(super) fn run(
 ) -> Result<String, CliError> {
     let file_path = file_override.unwrap_or_else(default_workspace_path);
     let mut ws = load_workspace(&file_path)?;
+    let before = ws.clone();
 
     let mut archive_file = file_path.with_file_name("workspace_archive.json");
     let mut days: i64 = 30;
@@ -65,7 +66,7 @@ pub(super) fn run(
         .archive(Some(&archive_file), &opts)
         .map_err(|e| CliError::domain(format!("Archive operation failed: {e}")))?;
 
-    save_workspace(&ws, &file_path)?;
+    save_workspace(&mut ws, &before, &file_path)?;
 
     if json_output {
         let resp = serde_json::json!({

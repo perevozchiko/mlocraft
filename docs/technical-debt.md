@@ -15,7 +15,7 @@ Original severity describes potential impact. Current priority and implementatio
 | [H1](#h1-ios-bootstrap-synchronization-race) | iOS bootstrap synchronization race | High | High | Resolved | Fixed by acknowledging only the operations in the uploaded snapshot |
 | [H2](#h2-postgresql-initialization) | PostgreSQL initialization | High | High | Resolved | Fixed via `sqlx::raw_sql` for the schema batch; covered by the PostgreSQL CI job |
 | [M1](#m1-nullable-fields-cannot-be-cleared) | Nullable fields cannot be cleared | Medium | Medium | Resolved | Fixed via `deserialize_nullable_option` for `reminder_at`, `effort_points`, `recurrence`, `review_date`, `review_interval_days` |
-| [M2](#m2-cli-mutations-bypass-synchronization) | CLI mutations bypass synchronization | Medium | Deferred | Deferred | Before CLI changes are expected to synchronize across devices |
+| [M2](#m2-cli-mutations-bypass-synchronization) | CLI mutations bypass synchronization | Medium | Medium | Resolved | `save_workspace` records sync operations against the loaded workspace |
 | [L1](#l1-desktop-shared-state-coupling) | Desktop shared-state coupling | Low | Low | Deferred | Related feature work demonstrates a concrete benefit from a narrower interface |
 
 ## Refactoring and audit evidence
@@ -85,7 +85,7 @@ The original independent audit report, with its reproduction details and verific
 
 **Original audit evidence:** A compiled C ABI probe set a reminder, effort of 5, daily recurrence, and time required of 30, then sent `null` for all four. Reminder, effort, and recurrence remained unchanged; time required cleared correctly through the existing `deserialize_nullable_option` mechanism. The same DTO and update behavior existed before refactoring.
 
-**Resolution scope:** Fixed while reviewing and stabilizing the iOS editor on 2026-10-23. M2 remains deferred; H1 and H2 were resolved on 2026-12-07.
+**Resolution scope:** Fixed while reviewing and stabilizing the iOS editor on 2026-10-23. H1, H2 and M2 were resolved on 2026-12-07.
 
 **Implemented behavior:** Omitted fields preserve values, explicit `null` clears them, and supplied values replace them without changing unrelated metadata.
 
@@ -98,10 +98,11 @@ The original independent audit report, with its reproduction details and verific
 ## M2: CLI mutations bypass synchronization
 
 - **Original severity:** Medium.
-- **Current development priority:** Deferred.
-- **Status:** Deferred.
+- **Current development priority:** Medium; completed.
+- **Status:** Resolved.
 - **Affected components:** CLI mutation handlers, workspace saves, and synchronization operation recording; [crates/mlocraft-cli/src/main.rs](../crates/mlocraft-cli/src/main.rs), audit-time lines 138–149, and `crates/mlocraft-cli/src/command_*.rs` (for example [command_add.rs](../crates/mlocraft-cli/src/command_add.rs), line 207).
 - **Classification:** Confirmed inherited runtime defect. See audit finding M2.
+- **Resolution:** On 2026-12-07 `save_workspace` in the CLI was changed to take the workspace as loaded and to call `record_diff_operations` against it before saving, as the desktop and iOS clients do. All five mutating commands (add, complete, reopen, delete, archive) save through it, so a new command cannot save without recording operations. Integration test `cli_changes_are_queued_and_replay_on_another_device` runs the CLI binary through all of them, checks that earlier queued operations are kept, that `complete` records operations only for its task and that read-only commands leave the queue unchanged, then replays the queue on a second workspace and compares every task by UUID. It fails on the previous code and passes with the fix.
 
 **Problem and potential impact:** CLI mutations save locally without generating pending synchronization operations. Core setters do not automatically enqueue operations; the CLI save path does not record a diff. Ordinary later synchronization can therefore omit CLI changes from other devices.
 

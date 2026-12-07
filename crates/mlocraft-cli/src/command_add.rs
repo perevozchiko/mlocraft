@@ -34,6 +34,7 @@ pub(super) fn run(
     } else {
         Workspace::new()
     };
+    let before = ws.clone();
 
     let mut title_parts = Vec::new();
     let mut parent_id: Option<TaskId> = None;
@@ -232,7 +233,7 @@ pub(super) fn run(
         let _ = ws.set_scoring(task_id, imp, urg, explicit_effort);
     }
 
-    save_workspace(&ws, &file_path)?;
+    save_workspace(&mut ws, &before, &file_path)?;
 
     if json_output {
         let resp = serde_json::json!({

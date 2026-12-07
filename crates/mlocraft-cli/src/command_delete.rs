@@ -17,6 +17,7 @@ pub(super) fn run(
     let permanent = sub_args.contains(&"--permanent".to_string());
     let file_path = file_override.unwrap_or_else(default_workspace_path);
     let mut ws = load_workspace(&file_path)?;
+    let before = ws.clone();
 
     if permanent {
         ws.remove_task(task_id)
@@ -27,7 +28,7 @@ pub(super) fn run(
             .map_err(|e| CliError::domain(format!("Failed to move task to trash: {e}")))?;
     }
 
-    save_workspace(&ws, &file_path)?;
+    save_workspace(&mut ws, &before, &file_path)?;
 
     if json_output {
         let resp = serde_json::json!({

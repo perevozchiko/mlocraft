@@ -16,6 +16,7 @@ pub(super) fn run(
     let task_id = TaskId(num);
     let file_path = file_override.unwrap_or_else(default_workspace_path);
     let mut ws = load_workspace(&file_path)?;
+    let before = ws.clone();
 
     let mut comp_date = Local::now().date_naive();
     if sub_args.len() >= 3 && sub_args[1] == "--date" {
@@ -26,7 +27,7 @@ pub(super) fn run(
     ws.set_status_at(task_id, TaskStatus::Completed, comp_date)
         .map_err(|e| CliError::domain(format!("Failed to complete task #{}: {e}", task_id.0)))?;
 
-    save_workspace(&ws, &file_path)?;
+    save_workspace(&mut ws, &before, &file_path)?;
 
     if json_output {
         let resp = serde_json::json!({

@@ -135,7 +135,11 @@ pub fn load_workspace(path: &Path) -> Result<Workspace, CliError> {
     })
 }
 
-pub fn save_workspace(ws: &Workspace, path: &Path) -> Result<(), CliError> {
+/// Saves a changed workspace. Like the desktop and iOS clients, it first
+/// records sync operations for the difference from `before` (the workspace as
+/// loaded), so changes made with the CLI reach other devices.
+pub fn save_workspace(ws: &mut Workspace, before: &Workspace, path: &Path) -> Result<(), CliError> {
+    ws.record_diff_operations(before);
     if let Some(parent) = path.parent() {
         if !parent.as_os_str().is_empty() {
             let _ = std::fs::create_dir_all(parent);
