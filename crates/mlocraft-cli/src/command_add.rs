@@ -1,14 +1,32 @@
 use super::*;
 
+const ADD_USAGE: &str = "\
+Usage: mlocraft-cli add <ENTRY...> [OPTIONS]
+
+Adds a task. ENTRY is the title and may use inline syntax
+(@context, due:YYYY-MM-DD, start:YYYY-MM-DD, today, tomorrow, !star, ...).
+
+Options:
+    --parent <id>                   Parent task ID
+    --kind <task|project|folder>    Task kind
+    --notes <text>                  Notes
+    --context <name>                Context
+    --flag <name>                   Flag
+    --due <YYYY-MM-DD>              Due date
+    --start <YYYY-MM-DD>            Start date
+    --star                          Mark as starred
+    --effort <n>                    Effort points
+    --help                          Print this help
+
+Put `--` before a title that itself starts with \"--\".";
+
 pub(super) fn run(
     sub_args: &[String],
     file_override: Option<PathBuf>,
     json_output: bool,
 ) -> Result<String, CliError> {
     if sub_args.is_empty() {
-        return Err(CliError::usage(
-                    "Usage: mlocraft-cli add <title_or_inline_entry> [--parent <id>] [--notes <text>] [--kind <task|project|folder>]",
-                ));
+        return Err(CliError::usage(ADD_USAGE));
     }
     let file_path = file_override.unwrap_or_else(default_workspace_path);
     let mut ws = if file_path.exists() {
@@ -106,6 +124,16 @@ pub(super) fn run(
                 }
                 explicit_effort = sub_args[idx + 1].parse().ok();
                 idx += 2;
+            }
+            "--help" => return Ok(ADD_USAGE.to_owned()),
+            "--" => {
+                title_parts.extend(sub_args[idx + 1..].iter().map(String::as_str));
+                break;
+            }
+            option if option.starts_with("--") => {
+                return Err(CliError::usage(format!(
+                    "Unknown add option: {option}\n\n{ADD_USAGE}"
+                )));
             }
             token => {
                 title_parts.push(token);

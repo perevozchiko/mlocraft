@@ -262,7 +262,8 @@ COMMANDS:
     find <QUERY>         Find and display detailed properties of a task by ID or title keyword
     add <ENTRY...>       Quickly add a task with inline parsing or explicit flags
                          [--parent <id>] [--kind <task|project|folder>] [--notes <text>]
-                         [--context <name>] [--flag <name>] [--due <YYYY-MM-DD>] [--star] [--effort <n>]
+                         [--context <name>] [--flag <name>] [--due <YYYY-MM-DD>]
+                         [--start <YYYY-MM-DD>] [--star] [--effort <n>] [--help]
     complete <ID>        Mark a task as completed (advancing recurrence if recurring)
                          [--date <YYYY-MM-DD>]
     reopen <ID>          Reopen a completed or canceled task as active
@@ -325,6 +326,48 @@ mod tests {
 
         let version_json = execute_cli(&["--version".to_string(), "--json".to_string()]).unwrap();
         assert!(version_json.contains("\"mlocraft-cli\""));
+    }
+
+    #[test]
+    fn test_cli_add_rejects_unknown_options_without_writing() {
+        let dir = std::env::temp_dir().join(format!(
+            "mlocraft-cli-add-options-{}",
+            chrono::Utc::now().timestamp_nanos_opt().unwrap()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file_path = dir.join("workspace.json");
+        let add = |args: &[&str]| {
+            let mut full = vec![
+                "--file".to_string(),
+                file_path.to_str().unwrap().to_string(),
+                "add".to_string(),
+            ];
+            full.extend(args.iter().map(|a| a.to_string()));
+            execute_cli(&full)
+        };
+
+        // `add --help` prints usage instead of creating a task named "--help".
+        let help = add(&["--help"]).unwrap();
+        assert!(help.contains("Usage: mlocraft-cli add"));
+        assert!(!file_path.exists());
+
+        // A mistyped option is a usage error, not part of the title.
+        let err = add(&["Buy milk", "--dew", "2026-12-24"]).unwrap_err();
+        assert_eq!(err.exit.as_code(), 3);
+        assert!(err.message.contains("Unknown add option: --dew"));
+        assert!(!file_path.exists());
+
+        // `--` ends option parsing so a title may start with "--".
+        add(&["--star", "--", "--verbose flag cleanup"]).unwrap();
+        let ws = load_workspace(&file_path).unwrap();
+        let task = ws
+            .tasks
+            .values()
+            .find(|t| t.title == "--verbose flag cleanup")
+            .expect("task created from the title after --");
+        assert!(task.starred);
+
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
