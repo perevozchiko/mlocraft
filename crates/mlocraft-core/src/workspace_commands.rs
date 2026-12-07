@@ -147,7 +147,8 @@ impl Workspace {
                 };
                 match status {
                     TaskStatus::Completed => {
-                        let d = resolution_date.unwrap_or_else(|| chrono::Utc::now().date_naive());
+                        let d =
+                            resolution_date.unwrap_or_else(|| chrono::Local::now().date_naive());
                         self.complete_task_at(id, d)?;
                     }
                     TaskStatus::Canceled => {

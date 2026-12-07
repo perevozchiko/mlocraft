@@ -196,7 +196,7 @@ impl Workspace {
         }
 
         let items = self.collect_report_items(options);
-        let today = chrono::Utc::now().date_naive();
+        let today = chrono::Local::now().date_naive();
         let total = items.len();
         let completed = items
             .iter()
@@ -553,7 +553,7 @@ impl Workspace {
     /// Generates a GitHub-flavored Markdown report.
     pub fn export_markdown_report(&self, options: &ReportOptions) -> String {
         let items = self.collect_report_items(options);
-        let today = chrono::Utc::now().date_naive();
+        let today = chrono::Local::now().date_naive();
         let total = items.len();
         let completed = items
             .iter()
@@ -666,7 +666,7 @@ impl Workspace {
     /// Generates a clean plain-text outline report.
     pub fn export_text_report(&self, options: &ReportOptions) -> String {
         let items = self.collect_report_items(options);
-        let today = chrono::Utc::now().date_naive();
+        let today = chrono::Local::now().date_naive();
         let total = items.len();
         let completed = items
             .iter()

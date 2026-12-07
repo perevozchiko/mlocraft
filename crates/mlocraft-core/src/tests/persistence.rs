@@ -537,7 +537,7 @@ fn test_reports_html_markdown_text_generation_and_scopes() {
     ws.set_task_contexts(sub1, [ctx_office].into()).unwrap();
     ws.set_task_flag(sub1, Some(flag_high)).unwrap();
     // Keep the due date in the future so the report does not mark it OVERDUE.
-    let sub1_due = chrono::Utc::now().date_naive() + chrono::Duration::days(30);
+    let sub1_due = chrono::Local::now().date_naive() + chrono::Duration::days(30);
     ws.set_dates(
         sub1,
         TaskDates {

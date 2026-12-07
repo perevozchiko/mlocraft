@@ -7,7 +7,7 @@ impl Workspace {
         raw_line: &str,
         now: Option<NaiveDateTime>,
     ) -> Result<ParsedInlineTask, CoreError> {
-        let reference_now = now.unwrap_or_else(|| chrono::Utc::now().naive_utc());
+        let reference_now = now.unwrap_or_else(|| chrono::Local::now().naive_local());
         let reference_date = reference_now.date();
 
         let mut tokens: Vec<(String, bool)> = Vec::new();
