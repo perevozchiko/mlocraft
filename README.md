@@ -1,5 +1,7 @@
 # MLoCraft
 
+[![CI](https://github.com/perevozchiko/mlocraft/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/perevozchiko/mlocraft/actions/workflows/ci.yml)
+
 > **Advanced, keyboard-driven hierarchical task manager and outliner built from scratch in Rust.**
 
 MLoCraft is an independent, local-first desktop productivity application designed for deep thinkers and Getting Things Done (GTD) practitioners who need powerful task hierarchies, computed next actions, granular dependency tracking, and keyboard efficiency.
