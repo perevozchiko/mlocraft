@@ -573,10 +573,12 @@ final class MLoCraftUITests: XCTestCase {
         // Open 3D Touch (IMG_0232.PNG)
         app.buttons["3D Touch"].tap()
         XCTAssertTrue(app.staticTexts["Add task to profile \"My Tasks\""].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Edit"].exists)
-        app.buttons["Edit"].tap()
-        XCTAssertTrue(app.buttons["Done"].exists)
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        // The menu behind the sheet has buttons with the same titles.
+        let touchBar = app.navigationBars["3D Touch"]
+        XCTAssertTrue(touchBar.buttons["Edit"].exists)
+        touchBar.buttons["Edit"].tap()
+        XCTAssertTrue(touchBar.buttons["Done"].exists)
+        touchBar.buttons.element(boundBy: 0).tap()
 
         // Open Widget (IMG_0233.PNG)
         app.buttons["Widget"].tap()

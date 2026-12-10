@@ -35,8 +35,8 @@ pub struct RecurrenceDTO {
     pub trigger: Option<String>,
     #[serde(default)]
     pub create_completed_copy: Option<bool>,
-    /// Days of a weekly rule: ISO numbers from 1 (Monday) to 7 (Sunday).
-    #[serde(default)]
+    /// Days of a weekly rule: ISO numbers from 1 (Monday) to 7 (Sunday). Left out if none.
+    #[serde(default, skip_serializing_if = "WeekdaySet::is_empty")]
     pub weekdays: WeekdaySet,
 }
 

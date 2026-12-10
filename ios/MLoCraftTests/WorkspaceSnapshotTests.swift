@@ -1546,7 +1546,10 @@ final class WorkspaceSnapshotTests: XCTestCase {
         do { try await center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)) }
         catch { throw XCTSkip("Simulator notification scheduling is unavailable: \(error)") }
         let before = await center.pendingNotificationRequests()
-        XCTAssertTrue(before.contains { $0.identifier == identifier })
+        // Without permission some simulators drop the request instead of failing.
+        guard before.contains(where: { $0.identifier == identifier }) else {
+            throw XCTSkip("Simulator notification scheduling is unavailable")
+        }
         XCTAssertTrue(store.update(task, title: task.title, notes: "", start: nil, due: nil,
                                    contexts: [], flag: nil, clearReminder: true))
         let after = await center.pendingNotificationRequests()
