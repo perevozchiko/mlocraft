@@ -274,6 +274,7 @@ struct MLoCraftApp: App {
                         if phase == .active {
                             do { try store.reloadFromDiskIfChanged() }
                             catch { store.errorMessage = error.localizedDescription }
+                            store.addSharedItems()
                             if store.syncConnected { Task { await store.syncNow() } }
                         } else if phase == .background, store.syncConnected {
                             scheduleBackgroundSync()

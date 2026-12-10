@@ -1067,6 +1067,40 @@ final class WorkspaceSnapshotTests: XCTestCase {
         XCTAssertEqual(created.dueDate, parsedDue)
     }
 
+    func testSharedItemsAreMadeOfWhatAnAppShares() {
+        func make(_ title: String?, _ texts: [String], _ links: [String]) -> [String] {
+            let item = SharedItem.make(title: title, texts: texts, links: links)
+            return [item.title, item.notes]
+        }
+        XCTAssertEqual(make("Page", [], ["https://a.b"]), ["Page", "https://a.b"])
+        XCTAssertEqual(make("Page", ["Page"], ["https://a.b"]), ["Page", "https://a.b"])
+        XCTAssertEqual(make(nil, ["First\nSecond\nThird"], []), ["First", "Second\nThird"])
+        XCTAssertEqual(make(nil, ["See https://a.b"], ["https://a.b"]), ["See https://a.b", "https://a.b"])
+        XCTAssertEqual(make("", [], ["https://a.b"]), ["https://a.b", ""])
+        XCTAssertEqual(make(nil, ["  "], []), ["", ""])
+    }
+
+    @MainActor
+    func testSharedItemsBecomeTasksInTheInbox() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = WorkspaceStore(fileURL: folder.appendingPathComponent("workspace.json"))
+        let inbox = SharedInbox(folder: folder.appendingPathComponent("SharedInbox"))
+        try inbox.add(SharedItem(title: "Second", notes: ""), at: Date(timeIntervalSince1970: 2_000_000_000))
+        try inbox.add(SharedItem(title: "First", notes: "https://a.b"), at: Date(timeIntervalSince1970: 1_000_000_000))
+        var seen: [String] = []
+        inbox.takeAll { seen.append($0.title); return false }
+        XCTAssertEqual(seen, ["First", "Second"])
+
+        store.addSharedItems(from: inbox)
+        XCTAssertEqual(store.snapshot.visible(store.snapshot.inboxTasks).map(\.title).sorted(), ["First", "Second"])
+        XCTAssertEqual(store.snapshot.tasks.first { $0.title == "First" }?.notes, "https://a.b")
+        // Each is added once.
+        store.addSharedItems(from: inbox)
+        XCTAssertEqual(store.snapshot.inboxTasks.count, 2)
+    }
+
     @MainActor
     func testDashboardsShowTasksAndMoveThemBetweenPanes() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)

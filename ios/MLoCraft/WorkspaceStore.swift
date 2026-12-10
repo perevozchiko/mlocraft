@@ -308,6 +308,19 @@ final class WorkspaceStore: ObservableObject {
         return success ? newID : nil
     }
 
+    /// Adds what other apps shared to the Inbox.
+    func addSharedItems(from inbox: SharedInbox? = nil) {
+        guard let inbox = inbox ?? SharedInbox() else { return }
+        inbox.takeAll { item in
+            guard let id = createTask(title: item.title, parent: snapshot.inbox) else { return false }
+            if !item.notes.isEmpty, let task = snapshot.byID[id] {
+                update(task, title: task.title, notes: item.notes, start: task.startDate, due: task.dueDate,
+                       contexts: Set(task.contexts), flag: task.flag)
+            }
+            return true
+        }
+    }
+
     @discardableResult
     func create(title: String, kind: TaskKind = .task, parent: UInt64 = 0) -> Bool {
         createTask(title: title, kind: kind, parent: parent == 0 ? nil : parent) != nil

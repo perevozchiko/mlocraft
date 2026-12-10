@@ -48,6 +48,12 @@
 		A2000000000000000000002F /* FormattingRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000002F /* FormattingRules.swift */; };
 		A20000000000000000000030 /* Automations.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000030 /* Automations.swift */; };
 		A20000000000000000000031 /* Dashboards.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000031 /* Dashboards.swift */; };
+		A20000000000000000000032 /* SharedInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000032 /* SharedInbox.swift */; };
+		C20000000000000000000032 /* SharedInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000032 /* SharedInbox.swift */; };
+		D20000000000000000000001 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000002 /* ShareViewController.swift */; };
+		D20000000000000000000002 /* SharedInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000032 /* SharedInbox.swift */; };
+		D20000000000000000000003 /* ru in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000006 /* ru */; };
+		D20000000000000000000008 /* MLoCraftShare.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = D10000000000000000000001 /* MLoCraftShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -72,6 +78,13 @@
 			remoteGlobalIDString = C50000000000000000000001;
 			remoteInfo = MLoCraftWidgets;
 		};
+		D80000000000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A90000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D50000000000000000000001;
+			remoteInfo = MLoCraftShare;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -82,6 +95,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				C20000000000000000000008 /* MLoCraftWidgets.appex in Embed App Extensions */,
+				D20000000000000000000008 /* MLoCraftShare.appex in Embed App Extensions */,
 			);
 			name = "Embed App Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -128,6 +142,11 @@
 		A1000000000000000000002F /* FormattingRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormattingRules.swift; sourceTree = "<group>"; };
 		A10000000000000000000030 /* Automations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Automations.swift; sourceTree = "<group>"; };
 		A10000000000000000000031 /* Dashboards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dashboards.swift; sourceTree = "<group>"; };
+		A10000000000000000000032 /* SharedInbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedInbox.swift; sourceTree = "<group>"; };
+		D10000000000000000000001 /* MLoCraftShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MLoCraftShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		D10000000000000000000002 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
+		D10000000000000000000003 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		D10000000000000000000004 /* MLoCraftShare.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = MLoCraftShare.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -145,6 +164,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		D40000000000000000000002 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -155,10 +181,12 @@
 				B00000000000000000000001 /* MLoCraftTests */,
 				B00000000000000000000002 /* MLoCraftUITests */,
 				C30000000000000000000001 /* MLoCraftWidgets */,
+				D30000000000000000000001 /* MLoCraftShare */,
 				756234183087BD43009FB1C8 /* MLoCraft.app */,
 				B30000000000000000000001 /* MLoCraftTests.xctest */,
 				B30000000000000000000002 /* MLoCraftUITests.xctest */,
 				C10000000000000000000001 /* MLoCraftWidgets.appex */,
+				D10000000000000000000001 /* MLoCraftShare.appex */,
 			);
 			sourceTree = "<group>";
 		};
@@ -195,6 +223,7 @@
 				A1000000000000000000002F /* FormattingRules.swift */,
 				A10000000000000000000030 /* Automations.swift */,
 				A10000000000000000000031 /* Dashboards.swift */,
+				A10000000000000000000032 /* SharedInbox.swift */,
 			);
 			path = MLoCraft;
 			sourceTree = "<group>";
@@ -225,6 +254,16 @@
 			path = MLoCraftWidgets;
 			sourceTree = "<group>";
 		};
+		D30000000000000000000001 /* MLoCraftShare */ = {
+			isa = PBXGroup;
+			children = (
+				D10000000000000000000002 /* ShareViewController.swift */,
+				D10000000000000000000003 /* Info.plist */,
+				D10000000000000000000004 /* MLoCraftShare.entitlements */,
+			);
+			path = MLoCraftShare;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -242,6 +281,7 @@
 			);
 			dependencies = (
 				C90000000000000000000001 /* PBXTargetDependency */,
+				D90000000000000000000001 /* PBXTargetDependency */,
 			);
 			name = MLoCraft;
 			productName = MLoCraft;
@@ -298,6 +338,23 @@
 			productReference = C10000000000000000000001 /* MLoCraftWidgets.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		D50000000000000000000001 /* MLoCraftShare */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D70000000000000000000001 /* Build configuration list for PBXNativeTarget "MLoCraftShare" */;
+			buildPhases = (
+				D40000000000000000000001 /* Sources */,
+				D40000000000000000000002 /* Frameworks */,
+				D40000000000000000000003 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = MLoCraftShare;
+			productName = MLoCraftShare;
+			productReference = D10000000000000000000001 /* MLoCraftShare.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -311,6 +368,9 @@
 						CreatedOnToolsVersion = 26.0;
 					};
 					C50000000000000000000001 = {
+						CreatedOnToolsVersion = 26.0;
+					};
+					D50000000000000000000001 = {
 						CreatedOnToolsVersion = 26.0;
 					};
 				};
@@ -332,6 +392,7 @@
 				B50000000000000000000001 /* MLoCraftTests */,
 				B50000000000000000000002 /* MLoCraftUITests */,
 				C50000000000000000000001 /* MLoCraftWidgets */,
+				D50000000000000000000001 /* MLoCraftShare */,
 			);
 		};
 /* End PBXProject section */
@@ -353,6 +414,14 @@
 			buildActionMask = 2147483647;
 			files = (
 				C2000000000000000000002D /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D40000000000000000000003 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D20000000000000000000003 /* ru in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -418,6 +487,7 @@
 				A2000000000000000000002F /* FormattingRules.swift in Sources */,
 				A20000000000000000000030 /* Automations.swift in Sources */,
 				A20000000000000000000031 /* Dashboards.swift in Sources */,
+				A20000000000000000000032 /* SharedInbox.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -446,10 +516,20 @@
 				C20000000000000000000003 /* WorkspaceStore.swift in Sources */,
 				C20000000000000000000028 /* TaskNotificationManager.swift in Sources */,
 				C20000000000000000000029 /* WorkspaceCommands.swift in Sources */,
+				C20000000000000000000032 /* SharedInbox.swift in Sources */,
 				C20000000000000000000004 /* WidgetDataManager.swift in Sources */,
 				C20000000000000000000005 /* MLoCraftAppIntents.swift in Sources */,
 				C20000000000000000000006 /* WidgetViews.swift in Sources */,
 				C20000000000000000000007 /* SyncClient.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D40000000000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D20000000000000000000001 /* ShareViewController.swift in Sources */,
+				D20000000000000000000002 /* SharedInbox.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -470,6 +550,11 @@
 			isa = PBXTargetDependency;
 			target = C50000000000000000000001 /* MLoCraftWidgets */;
 			targetProxy = C80000000000000000000001 /* PBXContainerItemProxy */;
+		};
+		D90000000000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = D50000000000000000000001 /* MLoCraftShare */;
+			targetProxy = D80000000000000000000001 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -652,6 +737,46 @@
 			};
 			name = Release;
 		};
+		D60000000000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = MLoCraftShare/MLoCraftShare.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 6MD7Z89GCR;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = MLoCraftShare/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				PRODUCT_BUNDLE_IDENTIFIER = org.mlocraft.ios.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		D60000000000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = MLoCraftShare/MLoCraftShare.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 6MD7Z89GCR;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = MLoCraftShare/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				PRODUCT_BUNDLE_IDENTIFIER = org.mlocraft.ios.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -696,6 +821,15 @@
 			buildConfigurations = (
 				C60000000000000000000001 /* Debug */,
 				C60000000000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		D70000000000000000000001 /* Build configuration list for PBXNativeTarget "MLoCraftShare" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D60000000000000000000001 /* Debug */,
+				D60000000000000000000002 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
