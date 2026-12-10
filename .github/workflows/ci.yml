@@ -7,6 +7,12 @@ on:
 permissions:
   contents: read
 
+# A newer push to a branch replaces the run of the previous one: macOS machines
+# are scarce. Every commit of main is checked.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     strategy:
