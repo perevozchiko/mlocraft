@@ -130,15 +130,19 @@ jobs:
         run: cargo +1.99.0 fetch --locked
       - name: Choose an iPhone simulator
         run: |
-          # The newest iOS, on the model the tests are written on where there is one.
-          udid="$(xcrun simctl list devices available -j | jq -r '
+          # The newest iOS that this Xcode can run, on the model the tests are written on
+          # where there is one.
+          sdk="$(xcrun --sdk iphonesimulator --show-sdk-version)"
+          xcodebuild -version && xcrun simctl list runtimes
+          udid="$(xcrun simctl list devices available -j | jq -r --arg sdk "$sdk" '
             [.devices | to_entries[]
               | select(.key | contains("iOS-"))
               | {version: [.key | scan("[0-9]+") | tonumber], phones: [.value[] | select(.name | startswith("iPhone"))]}
-              | select(.phones != [])]
+              | select(.phones != [] and .version[:2] <= ($sdk | split(".") | map(tonumber) | .[:2]))]
             | sort_by(.version) | last | .phones
             | (map(select(.name == "iPhone 17")) + .) | first | .udid // empty')"
           test -n "$udid"
+          echo "Simulator $udid for iOS SDK $sdk"
           echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
       - name: Build the app and run the unit and UI tests
         run: |
@@ -152,6 +156,10 @@ jobs:
           if [ "$status" -ne 0 ]; then
             # Show the reason on the run page: the log is long.
             grep -E '(: |^)(fatal )?error: |^Test Case .* failed' "$RUNNER_TEMP/ios.log" | sort -u | head -9 | sed 's/^/::error::/' || true
+            # An unusable simulator is followed by the usable ones.
+            if grep -q 'Unable to find a destination' "$RUNNER_TEMP/ios.log"; then
+              echo "::error::SDK $(xcrun --sdk iphonesimulator --show-sdk-version), $(grep -A12 'Unable to find a destination' "$RUNNER_TEMP/ios.log" | tr '\n' ' ' | cut -c1-1500)"
+            fi
             tail -60 "$RUNNER_TEMP/ios.log"
           fi
           exit "$status"
