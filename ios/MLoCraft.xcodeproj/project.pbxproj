@@ -41,6 +41,7 @@
 		C20000000000000000000008 /* MLoCraftWidgets.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = C10000000000000000000001 /* MLoCraftWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		C20000000000000000000028 /* TaskNotificationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000028 /* TaskNotificationManager.swift */; };
 		C20000000000000000000029 /* WorkspaceCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000029 /* WorkspaceCommands.swift */; };
+		A2000000000000000000002C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000002C /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -115,6 +116,7 @@
 		C10000000000000000000003 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		C10000000000000000000004 /* MLoCraftWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = MLoCraftWidgets.entitlements; sourceTree = "<group>"; };
 		C10000000000000000000005 /* MLoCraft.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = MLoCraft.entitlements; sourceTree = "<group>"; };
+		A1000000000000000000002C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -176,6 +178,7 @@
 				C10000000000000000000005 /* MLoCraft.entitlements */,
 				A10000000000000000000006 /* ru */,
 				A10000000000000000000007 /* ru.lproj/InfoPlist.strings */,
+				A1000000000000000000002C /* Assets.xcassets */,
 			);
 			path = MLoCraft;
 			sourceTree = "<group>";
@@ -323,6 +326,7 @@
 			files = (
 				A20000000000000000000005 /* ru in Resources */,
 				A20000000000000000000007 /* ru.lproj/InfoPlist.strings in Resources */,
+				A2000000000000000000002C /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
