@@ -54,6 +54,7 @@
 		D20000000000000000000002 /* SharedInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000032 /* SharedInbox.swift */; };
 		D20000000000000000000003 /* ru in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000006 /* ru */; };
 		D20000000000000000000008 /* MLoCraftShare.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = D10000000000000000000001 /* MLoCraftShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A20000000000000000000033 /* RemindersImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000033 /* RemindersImport.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -147,6 +148,7 @@
 		D10000000000000000000002 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		D10000000000000000000003 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		D10000000000000000000004 /* MLoCraftShare.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = MLoCraftShare.entitlements; sourceTree = "<group>"; };
+		A10000000000000000000033 /* RemindersImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemindersImport.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -224,6 +226,7 @@
 				A10000000000000000000030 /* Automations.swift */,
 				A10000000000000000000031 /* Dashboards.swift */,
 				A10000000000000000000032 /* SharedInbox.swift */,
+				A10000000000000000000033 /* RemindersImport.swift */,
 			);
 			path = MLoCraft;
 			sourceTree = "<group>";
@@ -488,6 +491,7 @@
 				A20000000000000000000030 /* Automations.swift in Sources */,
 				A20000000000000000000031 /* Dashboards.swift in Sources */,
 				A20000000000000000000032 /* SharedInbox.swift in Sources */,
+				A20000000000000000000033 /* RemindersImport.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

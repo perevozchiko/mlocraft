@@ -224,3 +224,11 @@
 "Move to %@" = "Перенести в «%@»";
 "Add to Inbox" = "Во входящие";
 "Could not add the task" = "Не удалось добавить задачу";
+"Import from Reminders" = "Импорт из Напоминаний";
+"Show reminders" = "Показать напоминания";
+"Copies reminders that are not completed to the Inbox. Nothing changes in Reminders." = "Копирует невыполненные напоминания во входящие. В Напоминаниях ничего не меняется.";
+"Open Settings" = "Открыть Настройки";
+"MLoCraft has no access to Reminders." = "У MLoCraft нет доступа к Напоминаниям.";
+"No reminders" = "Нет напоминаний";
+"Imported: %lld" = "Импортировано: %lld";
+"The number of reminders that were not imported yet." = "Сколько напоминаний ещё не импортировано.";

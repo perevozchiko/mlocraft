@@ -1,3 +1,4 @@
 "Add to Inbox" = "Добавить во Входящие";
 "Add reminder" = "Добавить напоминание";
 "Open Inbox" = "Открыть Входящие";
+"NSRemindersFullAccessUsageDescription" = "MLoCraft читает напоминания, чтобы по вашей просьбе скопировать их во входящие.";

@@ -321,6 +321,22 @@ final class WorkspaceStore: ObservableObject {
         }
     }
 
+    /// Adds reminders to the Inbox and returns the IDs of those it added.
+    func importReminders(_ reminders: [ImportedReminder]) -> [String] {
+        var added: [String] = []
+        for reminder in reminders {
+            let title = reminder.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !title.isEmpty, let id = createTask(title: title, parent: snapshot.inbox) else { continue }
+            added.append(reminder.id)
+            let alarm = reminder.alarm.flatMap { $0 > .now ? $0 : nil }
+            guard !reminder.notes.isEmpty || reminder.due != nil || alarm != nil, let task = snapshot.byID[id] else { continue }
+            update(task, title: title, notes: reminder.notes, start: nil, due: reminder.due,
+                   dueTime: reminder.due.map { .init($0, isOn: reminder.dueHasTime) } ?? .keep,
+                   contexts: Set(task.contexts), flag: task.flag, reminder: alarm)
+        }
+        return added
+    }
+
     @discardableResult
     func create(title: String, kind: TaskKind = .task, parent: UInt64 = 0) -> Bool {
         createTask(title: title, kind: kind, parent: parent == 0 ? nil : parent) != nil

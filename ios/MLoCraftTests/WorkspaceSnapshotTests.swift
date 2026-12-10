@@ -1067,6 +1067,30 @@ final class WorkspaceSnapshotTests: XCTestCase {
         XCTAssertEqual(created.dueDate, parsedDue)
     }
 
+    @MainActor
+    func testRemindersBecomeTasksInTheInbox() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = WorkspaceStore(fileURL: folder.appendingPathComponent("workspace.json"))
+        let due = try XCTUnwrap(TaskItem.calendarDateTime("2040-05-06 18:05:00"))
+        let added = store.importReminders([
+            ImportedReminder(id: "a", title: " Call ", notes: "Anna", due: due, dueHasTime: true, alarm: due),
+            ImportedReminder(id: "b", title: "Day", notes: "", due: due, dueHasTime: false, alarm: .distantPast),
+            ImportedReminder(id: "c", title: "Plain", notes: "", due: nil, dueHasTime: false, alarm: nil),
+            ImportedReminder(id: "d", title: " ", notes: "", due: nil, dueHasTime: false, alarm: nil),
+        ])
+        XCTAssertEqual(added, ["a", "b", "c"])
+        func task(_ title: String) throws -> TaskItem { try XCTUnwrap(store.snapshot.tasks.first { $0.title == title }) }
+        XCTAssertEqual(try task("Call").dueLabel, "2040-05-06 18:05")
+        XCTAssertEqual(try task("Call").notes, "Anna")
+        XCTAssertEqual(try task("Call").reminderDate, due)
+        XCTAssertEqual(try task("Call").parent, store.snapshot.inbox)
+        XCTAssertEqual(try task("Day").dueLabel, "2040-05-06")
+        XCTAssertNil(try task("Day").reminderAt)
+        XCTAssertNil(try task("Plain").due)
+    }
+
     func testSharedItemsAreMadeOfWhatAnAppShares() {
         func make(_ title: String?, _ texts: [String], _ links: [String]) -> [String] {
             let item = SharedItem.make(title: title, texts: texts, links: links)

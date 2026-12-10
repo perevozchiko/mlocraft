@@ -462,6 +462,16 @@ struct Dashboard: Codable, Equatable, Identifiable {
     var panes: [DashboardPane] = []
 }
 
+/// A reminder of the Reminders app to make a task of.
+struct ImportedReminder: Equatable, Sendable {
+    let id: String
+    let title: String
+    let notes: String
+    let due: Date?
+    let dueHasTime: Bool
+    let alarm: Date?
+}
+
 /// The core's `ViewFilter`. Choices are the core's JSON names.
 struct ViewFilter: Codable, Equatable {
     var statuses: [String]?

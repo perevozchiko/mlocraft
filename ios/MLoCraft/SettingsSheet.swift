@@ -192,6 +192,13 @@ struct SettingsSheet: View {
                 }
 
                 Section("DATA & MAINTENANCE") {
+                    NavigationLink {
+                        RemindersImportView()
+                    } label: {
+                        Label("Import from Reminders", systemImage: "checklist")
+                    }
+                    .accessibilityIdentifier("importRemindersLink")
+
                     Button {
                         showingStatisticsSheet = true
                     } label: {
