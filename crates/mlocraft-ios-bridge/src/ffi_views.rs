@@ -26,6 +26,8 @@ pub unsafe extern "C" fn mlocraft_update_task(
             let mut dates = ws.tasks.get(&id).ok_or("task does not exist")?.dates;
             dates.start = edit.start;
             dates.due = edit.due;
+            dates.start_time = edit.start_time.unwrap_or(dates.start_time);
+            dates.due_time = edit.due_time.unwrap_or(dates.due_time);
             ws.set_dates(id, dates).map_err(|e| e.to_string())?;
             ws.set_task_contexts(id, edit.contexts)
                 .map_err(|e| e.to_string())?;

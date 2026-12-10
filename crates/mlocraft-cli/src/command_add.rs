@@ -219,6 +219,7 @@ pub(super) fn run(
                 start: final_start,
                 due: final_due,
                 completed: None,
+                ..Default::default()
             },
         );
     }

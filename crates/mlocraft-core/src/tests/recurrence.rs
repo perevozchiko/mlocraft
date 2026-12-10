@@ -630,6 +630,7 @@ fn clone_task_branch_with_anchor_shifts_all_dates_and_resets_occurrences() {
                 start: Some(date(2026, 3, 1)),
                 due: Some(date(2026, 3, 15)),
                 completed: None,
+                ..Default::default()
             },
         )
         .unwrap();
@@ -647,6 +648,7 @@ fn clone_task_branch_with_anchor_shifts_all_dates_and_resets_occurrences() {
                 start: Some(date(2026, 3, 2)),
                 due: Some(date(2026, 3, 5)),
                 completed: None,
+                ..Default::default()
             },
         )
         .unwrap();

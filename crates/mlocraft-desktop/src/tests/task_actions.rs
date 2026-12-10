@@ -172,6 +172,7 @@ fn desktop_reporting_modal_and_formats_and_scopes() {
                 start: Some(NaiveDate::from_ymd_opt(2026, 10, 1).unwrap()),
                 due: Some(NaiveDate::from_ymd_opt(2026, 10, 20).unwrap()),
                 completed: None,
+                ..Default::default()
             },
         )
         .unwrap();

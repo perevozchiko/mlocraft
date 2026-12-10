@@ -1068,6 +1068,29 @@ final class WorkspaceSnapshotTests: XCTestCase {
     }
 
     @MainActor
+    func testTaskTimesAreSetKeptAndCleared() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = WorkspaceStore(fileURL: folder.appendingPathComponent("workspace.json"))
+        let id = try XCTUnwrap(store.createTask(title: "Call"))
+        func task() throws -> TaskItem { try XCTUnwrap(store.snapshot.byID[id]) }
+        let due = try XCTUnwrap(TaskItem.calendarDateTime("2030-05-06 18:05:00"))
+
+        XCTAssertTrue(store.update(try task(), title: "Call", notes: "", start: nil, due: due,
+                                   dueTime: .set(due), contexts: [], flag: nil))
+        XCTAssertEqual(try task().dueLabel, "2030-05-06 18:05")
+        XCTAssertEqual(try task().dueMoment, due)
+        XCTAssertNil(try task().startLabel)
+        // An edit that does not mention the time keeps it.
+        XCTAssertTrue(store.update(try task(), title: "Call back", notes: "", start: nil, due: due, contexts: [], flag: nil))
+        XCTAssertEqual(try task().dueTime, "18:05:00")
+        XCTAssertTrue(store.update(try task(), title: "Call back", notes: "", start: nil, due: due,
+                                   dueTime: .clear, contexts: [], flag: nil))
+        XCTAssertEqual(try task().dueLabel, "2030-05-06")
+    }
+
+    @MainActor
     func testSavedViewFilterEditsSelectAndGroupTasks() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

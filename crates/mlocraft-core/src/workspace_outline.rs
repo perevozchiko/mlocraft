@@ -103,6 +103,7 @@ impl Workspace {
                         start: effective_start,
                         due: due_date,
                         completed: None,
+                        ..Default::default()
                     },
                 )?;
             }

@@ -118,6 +118,7 @@ impl DesktopApp {
                                 }
                             }
                             self.update_dates(id, picked_start, next_due);
+                            self.update_times(id);
                         }
                     });
 
@@ -178,6 +179,7 @@ impl DesktopApp {
                                 }
                             }
                             self.update_dates(id, next_start, picked_due);
+                            self.update_times(id);
                         }
                     });
 
@@ -219,7 +221,9 @@ impl DesktopApp {
                     });
 
                     ui.horizontal(|ui| {
-                        ui.checkbox(&mut self.use_time, "Use time");
+                        if ui.checkbox(&mut self.use_time, "Use time").changed() {
+                            self.update_times(id);
+                        }
                         ui.add_space(12.0);
                         ui.checkbox(&mut self.lock_period, "Lock period");
                     });

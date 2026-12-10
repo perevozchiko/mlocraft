@@ -548,6 +548,7 @@ impl Workspace {
                     start: new_start,
                     due: new_due,
                     completed: None,
+                    ..old_task.dates
                 },
                 contexts: old_task.contexts,
                 dependencies: new_dependencies,
@@ -768,6 +769,7 @@ impl Workspace {
         for &id in ids {
             if let Some(task) = self.tasks.get_mut(&id) {
                 task.dates.due = due;
+                task.dates.due_time = task.dates.due_time.filter(|_| due.is_some());
                 if let (Some(s), Some(d)) = (task.dates.start, due) {
                     if s > d {
                         task.dates.start = Some(d);
@@ -787,6 +789,7 @@ impl Workspace {
         for &id in ids {
             if let Some(task) = self.tasks.get_mut(&id) {
                 task.dates.start = start;
+                task.dates.start_time = task.dates.start_time.filter(|_| start.is_some());
                 if let (Some(s), Some(d)) = (start, task.dates.due) {
                     if s > d {
                         task.dates.due = Some(s);

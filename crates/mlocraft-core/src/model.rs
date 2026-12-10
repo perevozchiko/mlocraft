@@ -365,6 +365,14 @@ pub struct TaskDates {
     pub start: Option<NaiveDate>,
     pub due: Option<NaiveDate>,
     pub completed: Option<NaiveDate>,
+    /// Time of day on the start date. It is shown and sorted by, but the task is
+    /// available for the whole day.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_time: Option<NaiveTime>,
+    /// Time of day on the due date. It is shown and sorted by, but the task is
+    /// overdue from the next day.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub due_time: Option<NaiveTime>,
 }
 
 /// Specifies how a calendar rule handles a missing day, such as February 29

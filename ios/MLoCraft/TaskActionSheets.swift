@@ -124,15 +124,19 @@ struct StartAndDueSheet: View {
     let task: TaskItem
     @State private var hasStart: Bool
     @State private var startDate: Date
+    @State private var hasStartTime: Bool
     @State private var hasDue: Bool
     @State private var dueDate: Date
+    @State private var hasDueTime: Bool
     @State private var lockPeriod: Bool = false
     private let green = Color(red: 0.35, green: 0.64, blue: 0.15)
 
     init(task: TaskItem) {
         self.task = task
-        let s = task.startDate ?? .now
-        let d = task.dueDate ?? .now
+        let s = task.startMoment ?? .now
+        let d = task.dueMoment ?? .now
+        _hasStartTime = State(initialValue: task.startTime != nil)
+        _hasDueTime = State(initialValue: task.dueTime != nil)
         _hasStart = State(initialValue: task.startDate != nil)
         _startDate = State(initialValue: s)
         _hasDue = State(initialValue: task.dueDate != nil)
@@ -142,7 +146,7 @@ struct StartAndDueSheet: View {
     private var startDateBinding: Binding<Date> {
         Binding(get: { startDate }, set: { value in
             if lockPeriod && hasDue {
-                let days = Calendar.current.dateComponents([.day], from: startDate, to: value).day ?? 0
+                let days = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: startDate), to: Calendar.current.startOfDay(for: value)).day ?? 0
                 dueDate = Calendar.current.date(byAdding: .day, value: days, to: dueDate) ?? dueDate
             }
             startDate = value
@@ -152,7 +156,7 @@ struct StartAndDueSheet: View {
     private var dueDateBinding: Binding<Date> {
         Binding(get: { dueDate }, set: { value in
             if lockPeriod && hasStart {
-                let days = Calendar.current.dateComponents([.day], from: dueDate, to: value).day ?? 0
+                let days = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: dueDate), to: Calendar.current.startOfDay(for: value)).day ?? 0
                 startDate = Calendar.current.date(byAdding: .day, value: days, to: startDate) ?? startDate
             }
             dueDate = value
@@ -184,14 +188,18 @@ struct StartAndDueSheet: View {
                 Section("Start") {
                     Toggle("Has start date", isOn: $hasStart)
                     if hasStart {
-                        DatePicker("Start", selection: startDateBinding, displayedComponents: .date)
+                        Toggle("Start time", isOn: $hasStartTime)
+                            .accessibilityIdentifier("startTimeToggle")
+                        DatePicker("Start", selection: startDateBinding, displayedComponents: hasStartTime ? [.date, .hourAndMinute] : .date)
                             .datePickerStyle(.graphical)
                     }
                 }
                 Section("Due") {
                     Toggle("Has due date", isOn: $hasDue)
                     if hasDue {
-                        DatePicker("Due", selection: dueDateBinding, displayedComponents: .date)
+                        Toggle("Due time", isOn: $hasDueTime)
+                            .accessibilityIdentifier("dueTimeToggle")
+                        DatePicker("Due", selection: dueDateBinding, displayedComponents: hasDueTime ? [.date, .hourAndMinute] : .date)
                             .datePickerStyle(.graphical)
                     }
                 }
@@ -207,6 +215,8 @@ struct StartAndDueSheet: View {
                         if store.update(task, title: task.title, notes: task.notes,
                                         start: hasStart ? startDate : nil,
                                         due: hasDue ? dueDate : nil,
+                                        startTime: .init(startDate, isOn: hasStartTime),
+                                        dueTime: .init(dueDate, isOn: hasDueTime),
                                         contexts: Set(task.contexts), flag: task.flag) {
                             dismiss()
                         }

@@ -448,6 +448,45 @@ fn reordering_or_renaming_views_preserves_hidden_filter_and_hotkey() {
 }
 
 #[test]
+fn task_times_can_be_set_kept_and_cleared() {
+    let path = std::env::temp_dir().join(format!("mlocraft-times-{}.json", Uuid::new_v4()));
+    let mut workspace = Workspace::new();
+    let id = workspace.create_task(None, TaskKind::Task, "Call").unwrap();
+    workspace.save_json(&path).unwrap();
+    let mut handle = Handle {
+        path: path.clone(),
+        workspace,
+        history: UndoHistory::default(),
+    };
+    let mut edit = serde_json::json!({
+        "title": "Call", "notes": "", "start": "2026-03-01", "due": "2026-03-02",
+        "start_time": "09:30:00", "due_time": "18:05:00", "contexts": [], "flag": null
+    });
+    let mut times_after = |edit: &serde_json::Value| {
+        let json = CString::new(edit.to_string()).unwrap();
+        let mut error = std::ptr::null_mut();
+        assert!(unsafe { mlocraft_update_task(&mut handle, id.0, json.as_ptr(), &mut error) });
+        let dates = Workspace::load_json(&path).unwrap().tasks[&id].dates;
+        (dates.start_time, dates.due_time)
+    };
+    let (start, due) = (
+        NaiveTime::from_hms_opt(9, 30, 0),
+        NaiveTime::from_hms_opt(18, 5, 0),
+    );
+    assert_eq!(times_after(&edit), (start, due));
+    // Left out, the times stay; null clears one; removing a date removes its time.
+    edit.as_object_mut().unwrap().remove("start_time");
+    edit.as_object_mut().unwrap().remove("due_time");
+    assert_eq!(times_after(&edit), (start, due));
+    edit["start_time"] = serde_json::Value::Null;
+    assert_eq!(times_after(&edit), (None, due));
+    edit["due"] = serde_json::Value::Null;
+    assert_eq!(times_after(&edit), (None, None));
+    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_file(path.with_extension("json.bak"));
+}
+
+#[test]
 fn saving_a_task_keeps_the_schedule_of_its_unchanged_recurrence() {
     let path = std::env::temp_dir().join(format!("mlocraft-schedule-{}.json", Uuid::new_v4()));
     let mut workspace = Workspace::new();

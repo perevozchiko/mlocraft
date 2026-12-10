@@ -453,7 +453,10 @@ impl Workspace {
         Ok(())
     }
 
-    pub fn set_dates(&mut self, id: TaskId, dates: TaskDates) -> Result<(), CoreError> {
+    pub fn set_dates(&mut self, id: TaskId, mut dates: TaskDates) -> Result<(), CoreError> {
+        // A time belongs to its date.
+        dates.start_time = dates.start_time.filter(|_| dates.start.is_some());
+        dates.due_time = dates.due_time.filter(|_| dates.due.is_some());
         if dates
             .start
             .zip(dates.due)

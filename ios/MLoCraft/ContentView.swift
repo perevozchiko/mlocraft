@@ -790,7 +790,7 @@ struct ContentView: View {
                             }
                             if propertiesLineMode != "none" {
                                 let contexts = (propertiesLineMode == "both" || propertiesLineMode == "contexts") ? task.contexts.compactMap { cid in store.snapshot.contexts.first(where: { $0.id == cid })?.name }.map { "@\($0)" }.joined(separator: " ") : ""
-                                let dateStr = (propertiesLineMode == "both" || propertiesLineMode == "date") ? (task.due ?? task.start) : nil
+                                let dateStr = (propertiesLineMode == "both" || propertiesLineMode == "date") ? (task.dueLabel ?? task.startLabel) : nil
                                 if !contexts.isEmpty || dateStr != nil {
                                     HStack(spacing: 8) {
                                         if !contexts.isEmpty {

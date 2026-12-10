@@ -171,6 +171,7 @@ fn inspector_tabs_view_and_edit_modes() {
             start: Some(Local::now().date_naive()),
             due: Some(Local::now().date_naive()),
             completed: None,
+            ..Default::default()
         },
     );
     app.selected = Some(task_id);

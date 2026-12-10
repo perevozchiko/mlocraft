@@ -544,6 +544,7 @@ fn test_reports_html_markdown_text_generation_and_scopes() {
             start: Some(NaiveDate::from_ymd_opt(2026, 10, 1).unwrap()),
             due: Some(sub1_due),
             completed: None,
+            ..Default::default()
         },
     )
     .unwrap();

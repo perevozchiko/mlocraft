@@ -113,8 +113,10 @@ struct TaskEditor: View {
     @State private var notes: String
     @State private var hasStartDate: Bool
     @State private var startDate: Date
+    @State private var hasStartTime: Bool
     @State private var hasDueDate: Bool
     @State private var dueDate: Date
+    @State private var hasDueTime: Bool
     @State private var lockPeriod: Bool = false
     @State private var contexts: Set<UInt64>
     @State private var flag: UInt64?
@@ -169,9 +171,11 @@ struct TaskEditor: View {
         _title = State(initialValue: task.title)
         _notes = State(initialValue: task.notes)
         _hasStartDate = State(initialValue: task.startDate != nil)
-        _startDate = State(initialValue: task.startDate ?? .now)
+        _startDate = State(initialValue: task.startMoment ?? .now)
+        _hasStartTime = State(initialValue: task.startTime != nil)
         _hasDueDate = State(initialValue: task.dueDate != nil)
-        _dueDate = State(initialValue: task.dueDate ?? .now)
+        _dueDate = State(initialValue: task.dueMoment ?? .now)
+        _hasDueTime = State(initialValue: task.dueTime != nil)
         _contexts = State(initialValue: Set(task.contexts))
         _flag = State(initialValue: task.flag)
 
@@ -212,7 +216,7 @@ struct TaskEditor: View {
     private var startDateBinding: Binding<Date> {
         Binding(get: { startDate }, set: { value in
             if lockPeriod && hasDueDate {
-                let days = Calendar.current.dateComponents([.day], from: startDate, to: value).day ?? 0
+                let days = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: startDate), to: Calendar.current.startOfDay(for: value)).day ?? 0
                 dueDate = Calendar.current.date(byAdding: .day, value: days, to: dueDate) ?? dueDate
             }
             startDate = value
@@ -222,7 +226,7 @@ struct TaskEditor: View {
     private var dueDateBinding: Binding<Date> {
         Binding(get: { dueDate }, set: { value in
             if lockPeriod && hasStartDate {
-                let days = Calendar.current.dateComponents([.day], from: dueDate, to: value).day ?? 0
+                let days = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: dueDate), to: Calendar.current.startOfDay(for: value)).day ?? 0
                 startDate = Calendar.current.date(byAdding: .day, value: days, to: startDate) ?? startDate
             }
             dueDate = value
@@ -254,12 +258,16 @@ struct TaskEditor: View {
             Toggle("Start date", isOn: $hasStartDate)
                 .accessibilityIdentifier("startDateToggle")
             if hasStartDate {
-                DatePicker("Start date", selection: startDateBinding, displayedComponents: .date)
+                DatePicker("Start date", selection: startDateBinding, displayedComponents: hasStartTime ? [.date, .hourAndMinute] : .date)
+                Toggle("Start time", isOn: $hasStartTime)
+                    .accessibilityIdentifier("startTimeToggle")
             }
             Toggle("Due date", isOn: $hasDueDate)
                 .accessibilityIdentifier("dueDateToggle")
             if hasDueDate {
-                DatePicker("Due date", selection: dueDateBinding, displayedComponents: .date)
+                DatePicker("Due date", selection: dueDateBinding, displayedComponents: hasDueTime ? [.date, .hourAndMinute] : .date)
+                Toggle("Due time", isOn: $hasDueTime)
+                    .accessibilityIdentifier("dueTimeToggle")
             }
             if hasStartDate && hasDueDate {
                 Toggle("Lock period", isOn: $lockPeriod)
@@ -677,6 +685,8 @@ struct TaskEditor: View {
                             notes: notes,
                             start: startArg,
                             due: dueArg,
+                            startTime: .init(startDate, isOn: hasStartTime),
+                            dueTime: .init(dueDate, isOn: hasDueTime),
                             contexts: contexts,
                             flag: flag,
                             importance: importance,

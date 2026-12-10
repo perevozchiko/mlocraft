@@ -1,5 +1,5 @@
 //! C ABI for the serial Swift workspace store. Caller frees strings with `mlocraft_string_free`.
-use chrono::{NaiveDate, NaiveDateTime};
+use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
 use mlocraft_core::{
     ActionBlocker, ActionQueryMode, ArchiveOptions, ArchiveScope, ContextId, DependencyMode,
     DependencyRule, DropPosition, FlagId, GoalKind, InvalidDatePolicy, OperationRecord,
@@ -145,6 +145,8 @@ struct TaskDTO<'a> {
     status: mlocraft_core::TaskStatus,
     start: Option<NaiveDate>,
     due: Option<NaiveDate>,
+    start_time: Option<NaiveTime>,
+    due_time: Option<NaiveTime>,
     contexts: &'a BTreeSet<ContextId>,
     flag: Option<FlagId>,
     starred: bool,
@@ -219,6 +221,10 @@ struct TaskEdit {
     notes: String,
     start: Option<NaiveDate>,
     due: Option<NaiveDate>,
+    #[serde(default, deserialize_with = "deserialize_nullable_option")]
+    start_time: Option<Option<NaiveTime>>,
+    #[serde(default, deserialize_with = "deserialize_nullable_option")]
+    due_time: Option<Option<NaiveTime>>,
     contexts: BTreeSet<ContextId>,
     flag: Option<FlagId>,
     #[serde(default, deserialize_with = "deserialize_nullable_option")]

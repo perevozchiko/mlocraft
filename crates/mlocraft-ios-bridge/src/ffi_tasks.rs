@@ -215,6 +215,7 @@ pub unsafe extern "C" fn mlocraft_capture_create(
                     start: command.start,
                     due: command.due,
                     completed: None,
+                    ..Default::default()
                 },
             )
             .map_err(|e| e.to_string())?;

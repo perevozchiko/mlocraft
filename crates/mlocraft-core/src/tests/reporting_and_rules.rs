@@ -195,6 +195,7 @@ fn test_formatting_rules_crud_reorder_and_styling() {
             start: None,
             due: Some(NaiveDate::from_ymd_opt(2026, 10, 15).unwrap()),
             completed: None,
+            ..Default::default()
         },
     )
     .unwrap();
@@ -213,6 +214,7 @@ fn test_formatting_rules_crud_reorder_and_styling() {
             start: None,
             due: Some(NaiveDate::from_ymd_opt(2026, 10, 15).unwrap()),
             completed: None,
+            ..Default::default()
         },
     )
     .unwrap();

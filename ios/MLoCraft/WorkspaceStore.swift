@@ -97,6 +97,24 @@ final class WorkspaceStore: ObservableObject {
     }
     private var today: DateComponents { gregorianCalendar.dateComponents([.year, .month, .day], from: .now) }
 
+    /// What an edit does with the time of a start or due date.
+    enum TimeEdit {
+        case keep, clear
+        case set(Date)
+
+        init(_ date: Date, isOn: Bool) { self = isOn ? .set(date) : .clear }
+    }
+
+    private func timeOption(_ edit: TimeEdit) -> String?? {
+        switch edit {
+        case .keep: return nil
+        case .clear: return .some(nil)
+        case .set(let date):
+            let parts = gregorianCalendar.dateComponents([.hour, .minute], from: date)
+            return .some(String(format: "%02d:%02d:00", parts.hour ?? 0, parts.minute ?? 0))
+        }
+    }
+
     func dateString(_ value: Date?) -> String? {
         guard let value else { return nil }
         let parts = gregorianCalendar.dateComponents([.year, .month, .day], from: value)
@@ -380,6 +398,8 @@ final class WorkspaceStore: ObservableObject {
         notes: String,
         start: Date?,
         due: Date?,
+        startTime: TimeEdit = .keep,
+        dueTime: TimeEdit = .keep,
         contexts: Set<UInt64>,
         flag: UInt64?,
         reminder: Date? = nil,
@@ -467,6 +487,8 @@ final class WorkspaceStore: ObservableObject {
             notes: notes,
             start: dateString(start),
             due: dateString(due),
+            start_time: timeOption(startTime),
+            due_time: timeOption(dueTime),
             contexts: contexts.sorted(),
             flag: flag,
             reminder_at: reminderString,

@@ -201,10 +201,26 @@ impl Workspace {
         let right = &self.tasks[&b];
         match sort {
             ViewSort::Default => std::cmp::Ordering::Equal,
-            ViewSort::DueDate => (left.dates.due.is_none(), left.dates.due)
-                .cmp(&(right.dates.due.is_none(), right.dates.due)),
-            ViewSort::StartDate => (left.dates.start.is_none(), left.dates.start)
-                .cmp(&(right.dates.start.is_none(), right.dates.start)),
+            ViewSort::DueDate => (
+                left.dates.due.is_none(),
+                left.dates.due,
+                left.dates.due_time,
+            )
+                .cmp(&(
+                    right.dates.due.is_none(),
+                    right.dates.due,
+                    right.dates.due_time,
+                )),
+            ViewSort::StartDate => (
+                left.dates.start.is_none(),
+                left.dates.start,
+                left.dates.start_time,
+            )
+                .cmp(&(
+                    right.dates.start.is_none(),
+                    right.dates.start,
+                    right.dates.start_time,
+                )),
             ViewSort::Importance => right.importance.cmp(&left.importance),
             ViewSort::Urgency => right.urgency.cmp(&left.urgency),
             ViewSort::Priority => {

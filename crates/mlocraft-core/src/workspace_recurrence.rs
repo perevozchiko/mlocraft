@@ -114,18 +114,16 @@ impl Workspace {
                 (
                     TaskStatus::Completed,
                     TaskDates {
-                        start: old_task.dates.start,
-                        due: old_task.dates.due,
                         completed: Some(completion_date),
+                        ..old_task.dates
                     },
                 )
             } else if old_task.status == TaskStatus::Completed {
                 (
                     TaskStatus::Completed,
                     TaskDates {
-                        start: old_task.dates.start,
-                        due: old_task.dates.due,
                         completed: old_task.dates.completed.or(Some(completion_date)),
+                        ..old_task.dates
                     },
                 )
             } else {

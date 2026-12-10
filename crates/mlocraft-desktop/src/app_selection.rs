@@ -182,6 +182,13 @@ impl DesktopApp {
                     InvalidDatePolicy::ClampToLastDay,
                 ),
             };
+            let (start_time, due_time) = (task.dates.start_time, task.dates.due_time);
+            self.use_time = start_time.is_some() || due_time.is_some();
+            let hour_and_minute = |time: Option<NaiveTime>, default| {
+                time.map_or(default, |time| (time.hour() as u8, time.minute() as u8))
+            };
+            (self.start_time_hour, self.start_time_min) = hour_and_minute(start_time, (9, 0));
+            (self.due_time_hour, self.due_time_min) = hour_and_minute(due_time, (18, 0));
             self.recurrence_days = match task.recurrence.map(|recurrence| recurrence.rule) {
                 Some(RecurrenceRule::Weekly { days, .. }) => days,
                 _ => WeekdaySet::default(),
@@ -493,7 +500,7 @@ impl DesktopApp {
             let updated = TaskDates {
                 start: adjusted_start,
                 due: adjusted_due,
-                completed: task.dates.completed,
+                ..task.dates
             };
             match self.workspace.set_dates(id, updated) {
                 Ok(()) => {
@@ -502,6 +509,25 @@ impl DesktopApp {
                 }
                 Err(error) => self.notice = Some(format!("Could not change dates: {error}")),
             }
+        }
+    }
+
+    /// Saves the times of the timing editor, or removes them when it does not use time.
+    pub(super) fn update_times(&mut self, id: TaskId) {
+        let Some(task) = self.workspace.tasks.get(&id) else {
+            return;
+        };
+        let time = |hour: u8, minute: u8| {
+            NaiveTime::from_hms_opt(hour.into(), minute.into(), 0).filter(|_| self.use_time)
+        };
+        let updated = TaskDates {
+            start_time: time(self.start_time_hour, self.start_time_min),
+            due_time: time(self.due_time_hour, self.due_time_min),
+            ..task.dates
+        };
+        match self.workspace.set_dates(id, updated) {
+            Ok(()) => self.mark_dirty(),
+            Err(error) => self.notice = Some(format!("Could not change times: {error}")),
         }
     }
 

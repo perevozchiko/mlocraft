@@ -90,6 +90,8 @@ struct TaskItem: Decodable, Identifiable {
     let status: TaskStatus
     let start: String?
     let due: String?
+    let startTime: String?
+    let dueTime: String?
     let contexts: [UInt64]
     let flag: UInt64?
     let starred: Bool
@@ -117,6 +119,8 @@ struct TaskItem: Decodable, Identifiable {
     enum CodingKeys: String, CodingKey {
         case id, title, notes, parent, children, kind, status, start, due, contexts, flag, starred, deleted
         case importance, urgency, progress
+        case startTime = "start_time"
+        case dueTime = "due_time"
         case reminderAt = "reminder_at"
         case createdAt = "created_at"
         case modifiedAt = "modified_at"
@@ -145,6 +149,8 @@ struct TaskItem: Decodable, Identifiable {
         status = try container.decodeIfPresent(TaskStatus.self, forKey: .status) ?? .active
         start = try container.decodeIfPresent(String.self, forKey: .start)
         due = try container.decodeIfPresent(String.self, forKey: .due)
+        startTime = try container.decodeIfPresent(String.self, forKey: .startTime)
+        dueTime = try container.decodeIfPresent(String.self, forKey: .dueTime)
         contexts = try container.decodeIfPresent([UInt64].self, forKey: .contexts) ?? []
         flag = try container.decodeIfPresent(UInt64.self, forKey: .flag)
         starred = try container.decodeIfPresent(Bool.self, forKey: .starred) ?? false
@@ -206,6 +212,22 @@ struct TaskItem: Decodable, Identifiable {
 
     var startDate: Date? { Self.calendarDate(start) }
     var dueDate: Date? { Self.calendarDate(due) }
+    /// The start and due dates at their times, or at noon without one.
+    var startMoment: Date? { Self.moment(start, startTime) }
+    var dueMoment: Date? { Self.moment(due, dueTime) }
+    var startLabel: String? { Self.dateLabel(start, startTime) }
+    var dueLabel: String? { Self.dateLabel(due, dueTime) }
+
+    private static func moment(_ date: String?, _ time: String?) -> Date? {
+        guard let date, let time else { return calendarDate(date) }
+        return calendarDateTime("\(date) \(time)")
+    }
+
+    private static func dateLabel(_ date: String?, _ time: String?) -> String? {
+        guard let date, let time else { return date }
+        return "\(date) \(time.prefix(5))"
+    }
+
     var reminderDate: Date? { Self.calendarDateTime(reminderAt) }
     var createdDate: Date? { Self.calendarDateTime(createdAt) }
     var modifiedDate: Date? { Self.calendarDateTime(modifiedAt) }
