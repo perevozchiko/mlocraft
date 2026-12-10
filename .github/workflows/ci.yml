@@ -96,3 +96,38 @@ jobs:
         uses: Swatinem/rust-cache@v2
       - name: Sync API tests on PostgreSQL
         run: cargo +1.99.0 test -p mlocraft-server --test sync_api_tests --locked
+
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install pinned Rust toolchain
+        run: |
+          rustup toolchain install 1.99.0 --profile minimal
+          rustup target add aarch64-apple-ios-sim --toolchain 1.99.0
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+      # The Xcode build phase runs Cargo offline.
+      - name: Fetch Rust dependencies
+        run: cargo +1.99.0 fetch --locked
+      - name: Choose an iPhone simulator
+        run: |
+          udid="$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS-")) | .value[] | select(.name | startswith("iPhone"))] | last | .udid // empty')"
+          test -n "$udid"
+          echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
+      - name: Build the app and run the unit tests
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/MLoCraft.xcodeproj -scheme MLoCraft \
+            -destination "platform=iOS Simulator,id=$SIMULATOR" \
+            -derivedDataPath "$RUNNER_TEMP/derived" -resultBundlePath "$RUNNER_TEMP/ios.xcresult" \
+            -only-testing:MLoCraftTests ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO \
+            test | grep -vE '^    /|^builtin-|^$'
+      - name: Upload test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-test-results
+          path: ${{ runner.temp }}/ios.xcresult
+          if-no-files-found: ignore
