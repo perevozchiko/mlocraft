@@ -1,6 +1,6 @@
 # MyLifeOrganized and MLoCraft for iPhone: parity status
 
-Updated on October 23, 2026 after reviewing Gemini's changes. The references are in the [screenshot catalog](README.md); observations through iPhone Mirroring are in the [behavior log](live-behavior-2026-10-22.md). Checking the code and the Simulator does not confirm an exact visual match with MLO on a physical device.
+Updated on December 10, 2026. The references are in the [screenshot catalog](README.md); observations through iPhone Mirroring are in the [behavior log](live-behavior-2026-10-22.md). Checking the code and the Simulator does not confirm an exact visual match with MLO on a physical device.
 
 ## Implemented in the current change
 
@@ -11,28 +11,32 @@ Updated on October 23, 2026 after reviewing Gemini's changes. The references are
 - Row appearance sets the number of title and note lines, the properties and the progress indicator; the settings have a live preview.
 - Importance/Urgency have sliders with seven levels. Existing numeric values are kept without rounding until the user moves the slider.
 - The editor saves the review date and interval, the subtask reset mode, the recurrence trigger and creating a completed copy. The Review view gets the list of tasks awaiting review from Rust.
-- Start and Due and the editor support Lock Period. "Copy ancestor dates" copies the nearest available date of each type once; this is explicit copying, there is no automatic inheritance.
+- Start and Due and the editor support Lock Period. "Copy ancestor dates" copies the nearest available date of each type once.
 - Task Preview shows the reasons for inactivity from `Workspace.action_blockers`, including ancestors, sequencing, contexts and dependency delays.
 - The view manager supports creating groups and views, hiding, deleting and reordering items within a group. The order also applies in the menu. Reordering and renaming keep the hidden filter fields, the hotkey and the order. Deleting a custom group moves its views to Outline.
 - Individual counters support Default/Active/All/None for the eight main views; None hides the number on the tiles too. Active uses the core's actions, All the items of the matching view.
 - Today shows the load of tasks and calendar events. The task calculation does not depend on search or collapsing the list; events are limited to the current day, and all-day events are excluded. Settings control the Today tile, showing events and counting them in the chart.
 - Statistics open task lists. Archiving uses the same Rust criteria for the preview and the deletion: completion date, the whole branch, subtask restrictions, dependencies and `do_not_archive`. The number counts all records to be deleted, including descendants. With the subtask restriction off, a branch may contain active or deleted descendants; this is stated explicitly before confirmation.
+- Start and due dates can have a time of day. Tasks due on the same day sort by it; it does not change when a task becomes available or overdue.
+- Weekly recurrence repeats on chosen days of the week. Saving a task without changing its recurrence keeps its schedule.
+- A task can inherit its dates from the nearest ancestors that have them, until it gets dates of its own or a recurrence. The one-time copying is still there.
+- The view editor edits every filter of a saved view: actions, status, text, dates, contexts, flags, goal, star, sorting, grouping and hierarchy.
+- Formatting rules style the titles in the task list, and have a screen in Settings. So do automations; notifications and sounds run on the phone, links and commands only on Desktop.
+- Dashboards open from the menu as a list of panes. A task can be moved between the panes that change it.
 - Clearing nullable fields (M1) is fixed, including canceling the scheduled notification after a reminder is removed.
 
 ## Remaining differences
 
 | Capability | Status |
 | --- | --- |
-| Exact start and due times | The `TaskDates` model stores only calendar dates. Time switches that were not saved have been removed; extending this needs changes to Rust, the format and the clients. Reminder time is supported separately. |
-| Weekly recurrence on chosen days | Core stores a week interval without a set of days. Day chips that were not saved have been removed. |
-| Automatic date inheritance | Missing; only one-time copying of ancestor dates is available. |
-| Full view builder | The UI edits the name, the group and Only Next Actions; it keeps the other imported criteria but does not edit them. There is no gesture for reordering the groups themselves or moving between groups. |
+| Groups of views | There is no gesture for reordering the groups themselves or moving views between groups. |
 | Counters for all custom views | The default mode applies; individual settings are available only for the eight main views. |
 | Full appearance parity | No check of an exact match with MLO, of text and icon overlap, or of slider haptics. |
 | Geo-contexts / Nearby | No context coordinates and no CoreLocation filter. |
 | Apple Reminders | No EKReminder import. The existing Siri Shortcuts/App Intents are a separate feature. |
 | Several profiles | One workspace is used. App lock through LocalAuthentication already exists; there is no protection of individual profiles. |
+| Adding from other apps | No Share Extension. Siri Shortcuts, widgets and Quick Actions add tasks. |
 | Apple Watch | There is no separate target. An App Group does not share one local file between the iPhone and the watch; exchange needs a separate transport. |
-| Synchronization | Experimental custom HTTP Sync API. Before real multi-user/multi-device use, close H1 from the technical debt; S3 was not implemented in this check. |
+| Synchronization | Experimental custom HTTP Sync API. Dashboards, automations and formatting rules are not synced (R12 in the technical debt), and there is no screen for conflicts; S3 was not implemented in this check. |
 
-Not all of P0/P1 can be considered closed: date times, automatic inheritance and the full view builder remain unfinished. The triggers for deferred changes and the required regression checks are described in [technical-debt.md](../technical-debt.md).
+The triggers for deferred changes and the required regression checks are described in [technical-debt.md](../technical-debt.md).
