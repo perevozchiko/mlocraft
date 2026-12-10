@@ -12,7 +12,8 @@ else
 fi
 
 if [ "${PLATFORM_NAME}" = "iphonesimulator" ]; then
-  if [ "${CURRENT_ARCH}" = "x86_64" ]; then
+  # Xcode does not set CURRENT_ARCH for script phases.
+  if [ "${ARCHS:-}" = "x86_64" ]; then
     RUST_TARGET=x86_64-apple-ios
   else
     RUST_TARGET=aarch64-apple-ios-sim
