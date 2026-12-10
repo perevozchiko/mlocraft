@@ -582,6 +582,48 @@ impl Workspace {
                 };
                 self.dismiss_reminder(id)?;
             }
+            WorkspaceCommand::SetTaskTextTags {
+                task_uuid,
+                text_tags,
+            } => {
+                let id = match self.task_id_by_uuid(*task_uuid) {
+                    Some(id) => id,
+                    None => {
+                        if is_remote {
+                            return Ok(());
+                        } else {
+                            return Err(CoreError::TaskUuidNotFound(*task_uuid));
+                        }
+                    }
+                };
+                self.set_text_tags(id, text_tags.clone())?;
+            }
+            WorkspaceCommand::SetTaskTimeRequired { task_uuid, minutes } => {
+                let id = match self.task_id_by_uuid(*task_uuid) {
+                    Some(id) => id,
+                    None => {
+                        if is_remote {
+                            return Ok(());
+                        } else {
+                            return Err(CoreError::TaskUuidNotFound(*task_uuid));
+                        }
+                    }
+                };
+                self.set_time_required_minutes(id, *minutes)?;
+            }
+            WorkspaceCommand::SetTaskHiddenInActions { task_uuid, hidden } => {
+                let id = match self.task_id_by_uuid(*task_uuid) {
+                    Some(id) => id,
+                    None => {
+                        if is_remote {
+                            return Ok(());
+                        } else {
+                            return Err(CoreError::TaskUuidNotFound(*task_uuid));
+                        }
+                    }
+                };
+                self.set_hide_in_actions(id, *hidden)?;
+            }
             WorkspaceCommand::SetTaskDoNotArchive {
                 task_uuid,
                 do_not_archive,

@@ -210,6 +210,24 @@ impl Workspace {
                     reminder_at: Some(rem),
                 });
             }
+            if !task.text_tags.is_empty() {
+                commands.push(WorkspaceCommand::SetTaskTextTags {
+                    task_uuid: task.uuid,
+                    text_tags: task.text_tags.clone(),
+                });
+            }
+            if task.time_required_minutes.is_some() {
+                commands.push(WorkspaceCommand::SetTaskTimeRequired {
+                    task_uuid: task.uuid,
+                    minutes: task.time_required_minutes,
+                });
+            }
+            if task.hide_in_actions {
+                commands.push(WorkspaceCommand::SetTaskHiddenInActions {
+                    task_uuid: task.uuid,
+                    hidden: true,
+                });
+            }
             if task.do_not_archive {
                 commands.push(WorkspaceCommand::SetTaskDoNotArchive {
                     task_uuid: task.uuid,
@@ -360,6 +378,24 @@ impl Workspace {
                             task_uuid: task.uuid,
                         });
                     }
+                }
+                if before_task.text_tags != task.text_tags {
+                    commands.push(WorkspaceCommand::SetTaskTextTags {
+                        task_uuid: task.uuid,
+                        text_tags: task.text_tags.clone(),
+                    });
+                }
+                if before_task.time_required_minutes != task.time_required_minutes {
+                    commands.push(WorkspaceCommand::SetTaskTimeRequired {
+                        task_uuid: task.uuid,
+                        minutes: task.time_required_minutes,
+                    });
+                }
+                if before_task.hide_in_actions != task.hide_in_actions {
+                    commands.push(WorkspaceCommand::SetTaskHiddenInActions {
+                        task_uuid: task.uuid,
+                        hidden: task.hide_in_actions,
+                    });
                 }
                 if before_task.do_not_archive != task.do_not_archive {
                     commands.push(WorkspaceCommand::SetTaskDoNotArchive {

@@ -188,6 +188,18 @@ pub enum WorkspaceCommand {
     DismissTaskReminder {
         task_uuid: Uuid,
     },
+    SetTaskTextTags {
+        task_uuid: Uuid,
+        text_tags: Vec<String>,
+    },
+    SetTaskTimeRequired {
+        task_uuid: Uuid,
+        minutes: Option<u32>,
+    },
+    SetTaskHiddenInActions {
+        task_uuid: Uuid,
+        hidden: bool,
+    },
     SetTaskDoNotArchive {
         task_uuid: Uuid,
         do_not_archive: bool,

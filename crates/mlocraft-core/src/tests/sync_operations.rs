@@ -926,3 +926,33 @@ fn pulling_its_own_changes_leaves_a_device_as_it_was() {
     assert_eq!(device.contexts, before.contexts);
     assert_eq!(device.pending_operations(), before.pending_operations());
 }
+
+#[test]
+fn tags_time_required_and_hiding_reach_another_device() {
+    let mut source = Workspace::new();
+    let mut replica = Workspace::new();
+    let before = source.clone();
+    let set = |ws: &mut Workspace, id, tags: Vec<String>, minutes, hidden| {
+        ws.set_text_tags(id, tags).unwrap();
+        ws.set_time_required_minutes(id, minutes).unwrap();
+        ws.set_hide_in_actions(id, hidden).unwrap();
+    };
+    let id = source.create_task(None, TaskKind::Task, "Task").unwrap();
+    set(&mut source, id, vec!["tag".into()], Some(30), true);
+    send(&mut source, &before, &mut replica);
+    let uuid = source.tasks[&id].uuid;
+    let values = |ws: &Workspace| {
+        let task = ws.task_by_uuid(uuid).unwrap();
+        (
+            task.text_tags.clone(),
+            task.time_required_minutes,
+            task.hide_in_actions,
+        )
+    };
+    assert_eq!(values(&replica), (vec!["tag".into()], Some(30), true));
+
+    let before = source.clone();
+    set(&mut source, id, Vec::new(), None, false);
+    assert_eq!(send(&mut source, &before, &mut replica), 3);
+    assert_eq!(values(&replica), (Vec::new(), None, false));
+}
