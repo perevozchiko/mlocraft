@@ -9,6 +9,37 @@ struct SyncInfo: Decodable {
     let pending_operations_count: Int
 }
 
+/// A change of this device that the server does not have yet.
+struct SyncChange: Decodable, Identifiable, Equatable {
+    let op_id: String
+    let action: String
+    let subject: String
+    let title: String?
+
+    var id: String { op_id }
+
+    var subjectLabel: String {
+        switch subject {
+        case "task": String(localized: "Task")
+        case "context": String(localized: "Context")
+        case "flag": String(localized: "Flag")
+        case "view": String(localized: "View")
+        case "dashboard": String(localized: "Dashboard")
+        case "automation": String(localized: "Automation")
+        case "formatting_rule": String(localized: "Formatting rule")
+        default: String(localized: "Other")
+        }
+    }
+
+    var actionLabel: String {
+        switch action {
+        case "create": String(localized: "Added")
+        case "delete": String(localized: "Deleted")
+        default: String(localized: "Changed")
+        }
+    }
+}
+
 struct SyncDevice: Decodable, Identifiable {
     let device_id: UUID
     let device_name: String

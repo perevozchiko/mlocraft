@@ -238,3 +238,15 @@
 "All dates of the task and its subtasks move by the same number of days." = "Все даты задачи и подзадач сдвинутся на одинаковое число дней.";
 "The copy includes the subtasks." = "Копия включает подзадачи.";
 "Create copy" = "Создать копию";
+"View" = "Вид";
+"Dashboard" = "Дашборд";
+"Formatting rule" = "Правило форматирования";
+"Other" = "Другое";
+"Added" = "Добавлено";
+"Deleted" = "Удалено";
+"Changed" = "Изменено";
+"Use the server's version" = "Взять версию сервера";
+"Use the server's version?" = "Взять версию сервера?";
+"The changes in this list will be undone on this device." = "Изменения из этого списка будут отменены на этом устройстве.";
+"NOT ACCEPTED BY THE SERVER" = "НЕ ПРИНЯТО СЕРВЕРОМ";
+"These changes are only on this device. They are sent again at every synchronization." = "Эти изменения есть только на этом устройстве. Они отправляются заново при каждой синхронизации.";

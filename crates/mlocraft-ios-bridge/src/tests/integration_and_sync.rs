@@ -599,3 +599,47 @@ fn the_last_pulled_page_forgets_ids_no_pull_can_return() {
     let _ = std::fs::remove_file(&path);
     let _ = std::fs::remove_file(format!("{}.bak", path.display()));
 }
+
+#[test]
+fn queued_changes_are_described_for_the_user() {
+    let mut workspace = Workspace::new();
+    let kept = workspace.create_task(None, TaskKind::Task, "Kept").unwrap();
+    let gone = workspace.create_task(None, TaskKind::Task, "Gone").unwrap();
+    let before = workspace.clone();
+    workspace.remove_task(gone).unwrap();
+    workspace.set_starred(kept, true).unwrap();
+    let home = workspace.create_context("Home").unwrap();
+    workspace.add_dashboard("Board", 2, Vec::new()).unwrap();
+    workspace.record_diff_operations(&before);
+    workspace.rename_context(home, "House").unwrap();
+    let handle = Handle {
+        path: PathBuf::new(),
+        workspace,
+        history: UndoHistory::default(),
+    };
+    let mut error = std::ptr::null_mut();
+    let changes: Vec<serde_json::Value> = unsafe {
+        let json = mlocraft_pending_changes(&handle, &mut error);
+        assert!(!json.is_null());
+        let value = serde_json::from_str(CStr::from_ptr(json).to_str().unwrap()).unwrap();
+        mlocraft_string_free(json);
+        value
+    };
+    let described: Vec<_> = changes
+        .iter()
+        .map(|change| (&change["action"], &change["subject"], &change["title"]))
+        .map(|(action, subject, title)| format!("{action} {subject} {title}").replace('"', ""))
+        .collect();
+    assert_eq!(
+        described,
+        [
+            // The name the context has now.
+            "create context House",
+            "edit task Kept",
+            "delete task null",
+            "create dashboard Board",
+        ]
+    );
+    let queued = handle.workspace.pending_operations();
+    assert_eq!(changes[0]["op_id"], queued[0].op_id.to_string());
+}

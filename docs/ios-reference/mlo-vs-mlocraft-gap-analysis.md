@@ -38,6 +38,6 @@ Updated on December 10, 2026. The references are in the [screenshot catalog](REA
 | Geo-contexts / Nearby | No context coordinates and no CoreLocation filter. |
 | Several profiles | One workspace is used. App lock through LocalAuthentication already exists; there is no protection of individual profiles. |
 | Apple Watch | There is no separate target. An App Group does not share one local file between the iPhone and the watch; exchange needs a separate transport. |
-| Synchronization | Experimental custom HTTP Sync API. There is no screen for conflicts; S3 was not implemented in this check. |
+| Synchronization | Experimental custom HTTP Sync API. The settings list the changes that the server refused. Of concurrent edits to the same thing the last one stays, without asking; S3 was not implemented in this check. |
 
 The triggers for deferred changes and the required regression checks are described in [technical-debt.md](../technical-debt.md).

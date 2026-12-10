@@ -323,6 +323,7 @@ struct SyncSettingsView: View {
     @State private var username = ""
     @State private var password = ""
     @State private var createAccount = false
+    @State private var confirmingDiscard = false
 
     var body: some View {
         Form {
@@ -338,6 +339,32 @@ struct SyncSettingsView: View {
                         .disabled(store.syncIsRunning)
                         .accessibilityIdentifier("syncNowButton")
                     Button("Disconnect", role: .destructive) { store.disconnectSync() }
+                }
+            }
+            if !store.syncRejectedChanges.isEmpty {
+                Section {
+                    ForEach(store.syncRejectedChanges) { change in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(change.title ?? change.subjectLabel)
+                            Text("\(change.subjectLabel) · \(change.actionLabel)")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    Button("Use the server's version", role: .destructive) { confirmingDiscard = true }
+                        .disabled(store.syncIsRunning)
+                        .accessibilityIdentifier("discardRejectedChanges")
+                        .confirmationDialog("Use the server's version?", isPresented: $confirmingDiscard, titleVisibility: .visible) {
+                            Button("Use the server's version", role: .destructive) {
+                                Task { await store.discardRejectedChanges() }
+                            }
+                        } message: {
+                            Text("The changes in this list will be undone on this device.")
+                        }
+                } header: {
+                    Text("NOT ACCEPTED BY THE SERVER")
+                } footer: {
+                    Text("These changes are only on this device. They are sent again at every synchronization.")
                 }
             }
             if !store.syncConnected {

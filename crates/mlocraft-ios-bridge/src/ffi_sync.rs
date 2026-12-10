@@ -61,6 +61,101 @@ pub unsafe extern "C" fn mlocraft_pending_operations(
     })
 }
 
+/// A queued operation, as shown to the user.
+#[derive(Serialize)]
+struct PendingChangeDTO {
+    op_id: Uuid,
+    /// `create`, `delete` or `edit`.
+    action: &'static str,
+    subject: &'static str,
+    title: Option<String>,
+}
+
+fn pending_change(ws: &Workspace, op: &OperationRecord) -> Result<PendingChangeDTO, String> {
+    // A command is an object with one key, its name, and an object of its fields.
+    let value = serde_json::to_value(&op.command).map_err(|e| e.to_string())?;
+    let (name, fields) = value
+        .as_object()
+        .and_then(|object| object.iter().next())
+        .ok_or("unexpected sync command")?;
+    let subjects = [
+        ("Task", "task"),
+        ("Inbox", "task"),
+        ("Context", "context"),
+        ("Flag", "flag"),
+        ("SavedView", "view"),
+        ("Dashboard", "dashboard"),
+        ("Automation", "automation"),
+        ("FormattingRule", "formatting_rule"),
+    ];
+    let subject = subjects
+        .iter()
+        .find(|(part, _)| name.contains(part))
+        .map_or("other", |(_, subject)| *subject);
+    let action = if name.starts_with("Create") {
+        "create"
+    } else if name.starts_with("Delete") {
+        "delete"
+    } else {
+        "edit"
+    };
+    let uuid = |key: &str| -> Option<Uuid> { fields.get(key)?.as_str()?.parse().ok() };
+    let current = match subject {
+        "task" => uuid("task_uuid")
+            .and_then(|uuid| ws.task_by_uuid(uuid))
+            .map(|task| task.title.clone()),
+        "context" => uuid("context_uuid")
+            .and_then(|uuid| ws.context_by_uuid(uuid))
+            .map(|context| context.name.clone()),
+        "flag" => uuid("flag_uuid")
+            .and_then(|uuid| ws.flag_by_uuid(uuid))
+            .map(|flag| flag.name.clone()),
+        "view" => uuid("view_uuid")
+            .and_then(|uuid| ws.view_by_uuid(uuid))
+            .map(|view| view.name.clone()),
+        _ => None,
+    };
+    let recorded = ["/title", "/name", "/dashboard/name", "/rule/name"]
+        .iter()
+        .find_map(|path| fields.pointer(path)?.as_str().map(str::to_owned));
+    Ok(PendingChangeDTO {
+        op_id: op.op_id,
+        action,
+        subject,
+        title: current.or(recorded),
+    })
+}
+
+/// The queued operations with what they change, for the user.
+///
+/// # Safety
+/// `handle` is live; `out_error` is writable or null.
+#[no_mangle]
+pub unsafe extern "C" fn mlocraft_pending_changes(
+    handle: *const Handle,
+    out_error: *mut *mut c_char,
+) -> *mut c_char {
+    guard(std::ptr::null_mut(), out_error, || {
+        let result = (|| {
+            let handle = handle.as_ref().ok_or("missing workspace handle")?;
+            let changes = handle
+                .workspace
+                .pending_operations()
+                .iter()
+                .map(|op| pending_change(&handle.workspace, op))
+                .collect::<Result<Vec<_>, String>>()?;
+            serde_json::to_string(&changes).map_err(|e| e.to_string())
+        })();
+        match result {
+            Ok(json) => output(&json),
+            Err(err) => {
+                error(out_error, &err);
+                std::ptr::null_mut()
+            }
+        }
+    })
+}
+
 /// # Safety
 /// `handle` is exclusively accessed; `op_ids_json` is a valid C string; `out_error` is writable or null.
 #[no_mangle]

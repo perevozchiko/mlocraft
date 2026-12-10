@@ -660,6 +660,7 @@ final class WorkspaceSnapshotTests: XCTestCase {
         XCTAssertEqual(store.syncStatus, "Synced with warnings")
         XCTAssertTrue(store.errorMessage?.contains("rejected") == true)
         XCTAssertGreaterThan(store.syncPendingCount, 0, "rejected changes must stay queued")
+        XCTAssertTrue(store.syncRejectedChanges.contains { $0.action == "create" && $0.title == "Rejected by the server" })
     }
 
     func testSyncWarningDescribesRejectedAndSkippedChanges() {

@@ -11,6 +11,8 @@ final class WorkspaceStore: ObservableObject {
     @Published private(set) var syncStatus = "Not connected"
     @Published private(set) var syncLastRun: Date?
     @Published private(set) var syncPendingCount = 0
+    /// Changes of this device that the server refused at the last synchronization.
+    @Published private(set) var syncRejectedChanges: [SyncChange] = []
     /// Creates the HTTP transport for sync requests; tests substitute a mock session.
     var makeSyncTransport: (URL) throws -> SyncTransport = { try SyncTransport($0) }
     @Published private(set) var syncDevices: [SyncDevice] = []
@@ -889,6 +891,37 @@ final class WorkspaceStore: ObservableObject {
         return operations
     }
 
+    private func readPendingChanges() throws -> [SyncChange] {
+        guard let handle else { throw SyncFailure.server("Workspace is unavailable.") }
+        var rawError: UnsafeMutablePointer<CChar>?
+        guard let pointer = mlocraft_pending_changes(handle, &rawError) else { throw bridgeError(rawError) }
+        defer { mlocraft_string_free(pointer) }
+        return try JSONDecoder().decode([SyncChange].self, from: Data(String(cString: pointer).utf8))
+    }
+
+    /// Takes the server's workspace instead of the changes it refused. Other changes stay queued.
+    func discardRejectedChanges() async {
+        guard !syncIsRunning, !syncRejectedChanges.isEmpty,
+              let url = SyncCredentials.serverURL, let token = SyncCredentials.token else { return }
+        syncIsRunning = true
+        defer { syncIsRunning = false }
+        do {
+            try reloadFromDiskIfChanged()
+            let info = try readSyncInfo()
+            let path = "/api/v1/workspaces/\(info.workspace_id.uuidString.lowercased())/snapshot"
+            let response = try syncDictionary(await makeSyncTransport(url).request(path, token: token))
+            guard let remote = response["workspace"] as? [String: Any],
+                  let cursor = response["server_cursor"] as? NSNumber else { throw SyncFailure.invalidResponse }
+            // Only now that the replacement has arrived.
+            try acknowledgeSyncOperations(syncRejectedChanges.map(\.op_id), cursor: info.server_cursor)
+            try replaceSyncSnapshot(remote, cursor: cursor.uint64Value)
+            syncRejectedChanges = []
+            syncStatus = "Up to date"
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
     private func exportSyncSnapshot() throws -> [String: Any] {
         guard let handle else { throw SyncFailure.server("Workspace is unavailable.") }
         var rawError: UnsafeMutablePointer<CChar>?
@@ -905,11 +938,9 @@ final class WorkspaceStore: ObservableObject {
         return dictionary
     }
 
+    /// Changes that are still queued are applied on top of the snapshot.
     private func replaceSyncSnapshot(_ value: [String: Any], cursor: UInt64) throws {
         try reloadFromDiskIfChanged()
-        guard try readPendingOperations().isEmpty else {
-            throw SyncFailure.server("Local changes are waiting to sync. Sync them before replacing this workspace snapshot.")
-        }
         guard let handle else { throw SyncFailure.server("Workspace is unavailable.") }
         let data = try JSONSerialization.data(withJSONObject: value)
         let json = String(decoding: data, as: UTF8.self)
@@ -972,6 +1003,9 @@ final class WorkspaceStore: ObservableObject {
                     guard snapshot.totalTasksCount == 0 else {
                         throw SyncFailure.server("This account has another workspace. Export or clear this device's data before joining it.")
                     }
+                    guard try readPendingOperations().isEmpty else {
+                        throw SyncFailure.server("Local changes are waiting to sync. Sync them before replacing this workspace snapshot.")
+                    }
                     guard let remoteID = workspaces.first.flatMap({ $0["workspace_id"] as? String }) else { throw SyncFailure.invalidResponse }
                     let response = try syncDictionary(await transport.request("/api/v1/workspaces/\(remoteID)/snapshot", token: deviceToken))
                     guard let remote = response["workspace"] as? [String: Any],
@@ -999,7 +1033,7 @@ final class WorkspaceStore: ObservableObject {
         syncIsRunning = true
         syncStatus = "Syncing…"
         defer { syncIsRunning = false }
-        var rejectedCount = 0
+        var rejectedIDs: Set<String> = []
         var skippedCount: UInt64 = 0
         do {
             try reloadFromDiskIfChanged()
@@ -1017,7 +1051,7 @@ final class WorkspaceStore: ObservableObject {
                 try acknowledgeSyncOperations(applied, cursor: info.server_cursor)
                 // Rejected changes stay queued, but must not stop this device from
                 // receiving the changes of other devices: pull anyway and report them.
-                rejectedCount = (response["rejected_op_ids"] as? [String])?.count ?? 0
+                rejectedIDs = Set((response["rejected_op_ids"] as? [String] ?? []).map { $0.lowercased() })
             }
             info = try readSyncInfo()
             var cursor = info.server_cursor
@@ -1047,9 +1081,10 @@ final class WorkspaceStore: ObservableObject {
                 if !hasMore { break }
             }
             try refresh()
+            syncRejectedChanges = rejectedIDs.isEmpty ? [] : try readPendingChanges().filter { rejectedIDs.contains($0.op_id.lowercased()) }
             syncLastRun = .now
             syncStatus = "Up to date"
-            if let warning = Self.syncWarning(rejected: rejectedCount, skipped: skippedCount) {
+            if let warning = Self.syncWarning(rejected: rejectedIDs.count, skipped: skippedCount) {
                 syncStatus = "Synced with warnings"
                 errorMessage = warning
             }
@@ -1090,6 +1125,7 @@ final class WorkspaceStore: ObservableObject {
     func disconnectSync() {
         SyncCredentials.clear()
         syncDevices = []
+        syncRejectedChanges = []
         syncStatus = "Not connected"
     }
 }
