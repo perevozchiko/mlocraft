@@ -146,11 +146,13 @@ jobs:
           echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
       - name: Build the app and run the unit and UI tests
         run: |
+          # The project leaves out the simulators of Intel machines.
+          sed -i '' '/EXCLUDED_ARCHS/d' ios/MLoCraft.xcodeproj/project.pbxproj
           status=0
           xcodebuild -project ios/MLoCraft.xcodeproj -scheme MLoCraft \
             -destination "platform=iOS Simulator,id=$SIMULATOR" \
             -derivedDataPath "$RUNNER_TEMP/derived" -resultBundlePath "$RUNNER_TEMP/ios.xcresult" \
-            -parallel-testing-enabled NO ARCHS=${{ matrix.arch }} EXCLUDED_ARCHS= ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO \
+            -parallel-testing-enabled NO ARCHS=${{ matrix.arch }} ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO \
             test > "$RUNNER_TEMP/ios.log" 2>&1 || status=$?
           grep -E '^Test Case .*(passed|failed|skipped)|Executed ' "$RUNNER_TEMP/ios.log" || true
           if [ "$status" -ne 0 ]; then
