@@ -448,6 +448,42 @@ fn reordering_or_renaming_views_preserves_hidden_filter_and_hotkey() {
 }
 
 #[test]
+fn weekly_days_round_trip_between_the_editor_and_the_core() {
+    let dto: RecurrenceDTO =
+        serde_json::from_str(r#"{"frequency":"weekly","every":2,"weekdays":[5,1]}"#).unwrap();
+    let (rule, ..) = dto_to_recurrence(&dto);
+    assert_eq!(
+        serde_json::to_value(rule).unwrap(),
+        serde_json::json!({"weekly": {"every": 2, "days": [1, 5]}})
+    );
+    let mut workspace = Workspace::new();
+    let id = workspace
+        .create_task(None, TaskKind::Task, "Weekly")
+        .unwrap();
+    workspace
+        .set_dates(
+            id,
+            TaskDates {
+                due: NaiveDate::from_ymd_opt(2026, 1, 5),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    workspace.set_recurrence(id, Some(rule)).unwrap();
+    let sent = recurrence_to_dto(workspace.tasks[&id].recurrence.as_ref().unwrap());
+    assert_eq!(
+        serde_json::to_value(&sent).unwrap()["weekdays"],
+        serde_json::json!([1, 5])
+    );
+    // Clients that do not know the days leave them out; wrong ones are refused.
+    assert!(serde_json::from_str::<RecurrenceDTO>(r#"{"frequency":"weekly","every":1}"#).is_ok());
+    assert!(serde_json::from_str::<RecurrenceDTO>(
+        r#"{"frequency":"weekly","every":1,"weekdays":[0]}"#
+    )
+    .is_err());
+}
+
+#[test]
 fn view_filters_can_be_edited_and_grouped_without_losing_other_fields() {
     let path = std::env::temp_dir().join(format!("mlocraft-view-edit-{}.json", Uuid::new_v4()));
     let mut workspace = Workspace::new();

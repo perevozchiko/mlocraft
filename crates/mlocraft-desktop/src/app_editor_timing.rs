@@ -1,4 +1,15 @@
 use super::*;
+use chrono::Weekday;
+
+const WEEKDAYS: [Weekday; 7] = [
+    Weekday::Mon,
+    Weekday::Tue,
+    Weekday::Wed,
+    Weekday::Thu,
+    Weekday::Fri,
+    Weekday::Sat,
+    Weekday::Sun,
+];
 
 impl DesktopApp {
     pub(super) fn render_editor_timing(&mut self, ui: &mut egui::Ui, snapshot: &EditorSnapshot) {
@@ -221,8 +232,17 @@ impl DesktopApp {
                                 RecurrenceRule::Daily { every } => {
                                     format!("Daily (every {every})")
                                 }
-                                RecurrenceRule::Weekly { every } => {
-                                    format!("Weekly (every {every})")
+                                RecurrenceRule::Weekly { every, days } => {
+                                    let days: Vec<_> = WEEKDAYS
+                                        .into_iter()
+                                        .filter(|day| days.contains(*day))
+                                        .map(|day| day.to_string())
+                                        .collect();
+                                    if days.is_empty() {
+                                        format!("Weekly (every {every})")
+                                    } else {
+                                        format!("Weekly (every {every}) on {}", days.join(", "))
+                                    }
                                 }
                                 RecurrenceRule::Monthly { every, .. } => {
                                     format!("Monthly (every {every})")
@@ -293,6 +313,21 @@ impl DesktopApp {
                                             rec_changed = true;
                                         }
                                     });
+                                    if self.recurrence_kind == RecurrenceKind::Weekly {
+                                        ui.horizontal_wrapped(|ui| {
+                                            ui.label("On:");
+                                            for day in WEEKDAYS {
+                                                let selected = self.recurrence_days.contains(day);
+                                                if ui
+                                                    .selectable_label(selected, day.to_string())
+                                                    .clicked()
+                                                {
+                                                    self.recurrence_days.toggle(day);
+                                                    rec_changed = true;
+                                                }
+                                            }
+                                        });
+                                    }
                                     if matches!(
                                         self.recurrence_kind,
                                         RecurrenceKind::Monthly | RecurrenceKind::Yearly
@@ -510,9 +545,10 @@ impl DesktopApp {
                                         RecurrenceKind::Daily => {
                                             Some(RecurrenceRule::Daily { every })
                                         }
-                                        RecurrenceKind::Weekly => {
-                                            Some(RecurrenceRule::Weekly { every })
-                                        }
+                                        RecurrenceKind::Weekly => Some(RecurrenceRule::Weekly {
+                                            every,
+                                            days: self.recurrence_days,
+                                        }),
                                         RecurrenceKind::Monthly => Some(RecurrenceRule::Monthly {
                                             every,
                                             policy: self.recurrence_policy,

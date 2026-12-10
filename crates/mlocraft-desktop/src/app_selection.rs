@@ -165,7 +165,7 @@ impl DesktopApp {
                     every,
                     InvalidDatePolicy::ClampToLastDay,
                 ),
-                Some(RecurrenceRule::Weekly { every }) => (
+                Some(RecurrenceRule::Weekly { every, .. }) => (
                     RecurrenceKind::Weekly,
                     every,
                     InvalidDatePolicy::ClampToLastDay,
@@ -181,6 +181,10 @@ impl DesktopApp {
                     days,
                     InvalidDatePolicy::ClampToLastDay,
                 ),
+            };
+            self.recurrence_days = match task.recurrence.map(|recurrence| recurrence.rule) {
+                Some(RecurrenceRule::Weekly { days, .. }) => days,
+                _ => WeekdaySet::default(),
             };
             if let Some(rec) = task.recurrence {
                 self.recurrence_subtask_reset = rec.subtask_reset_mode;

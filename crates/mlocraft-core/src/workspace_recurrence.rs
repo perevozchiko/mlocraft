@@ -347,10 +347,11 @@ impl Workspace {
                 task.reminder_dismissed = false;
             }
         }
-        task.recurrence
-            .as_mut()
-            .expect("recurrence was checked")
-            .ordinal = next_ordinal;
+        let next = task.recurrence.as_mut().expect("recurrence was checked");
+        next.ordinal = next_ordinal;
+        if next.moves_anchor() {
+            next.anchor = Some(next_due);
+        }
 
         // Perform subtask reset based on mode
         match subtask_reset_mode {

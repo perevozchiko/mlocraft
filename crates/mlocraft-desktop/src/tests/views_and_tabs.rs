@@ -351,7 +351,10 @@ fn recurrence_editor_syncs_with_task_options() {
     app.workspace
         .set_recurrence_options(
             task_id,
-            Some(RecurrenceRule::Weekly { every: 1 }),
+            Some(RecurrenceRule::Weekly {
+                every: 1,
+                days: WeekdaySet::default(),
+            }),
             RecurrenceEnd::UntilDate(until),
             SubtaskResetMode::ResetIfAllCompleted,
             RecurrenceTrigger::OnAnySubtaskCompleted,

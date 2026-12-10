@@ -125,6 +125,7 @@ struct TaskEditor: View {
     @State private var repeats: Bool
     @State private var recurrenceFreq: String
     @State private var recurrenceEvery: UInt32
+    @State private var recurrenceWeekdays: Set<Int>
     @State private var recurrenceEndType: String
     @State private var recurrenceEndOccurrences: UInt32
     @State private var recurrenceEndDate: Date
@@ -177,6 +178,7 @@ struct TaskEditor: View {
         _repeats = State(initialValue: task.recurrence != nil)
         _recurrenceFreq = State(initialValue: task.recurrence?.frequency ?? "daily")
         _recurrenceEvery = State(initialValue: task.recurrence?.every ?? 1)
+        _recurrenceWeekdays = State(initialValue: Set(task.recurrence?.weekdays ?? []))
         _recurrenceEndType = State(initialValue: task.recurrence?.endType ?? "none")
         _recurrenceEndOccurrences = State(initialValue: task.recurrence?.endOccurrences ?? 5)
         _recurrenceEndDate = State(initialValue: TaskItem.calendarDate(task.recurrence?.endDate) ?? .now.addingTimeInterval(86400 * 30))
@@ -266,6 +268,29 @@ struct TaskEditor: View {
         }
     }
 
+    private var weekdayChips: some View {
+        HStack(spacing: 4) {
+            ForEach(RecurrenceRuleItem.weekdayOrder, id: \.self) { day in
+                let selected = recurrenceWeekdays.contains(day)
+                Button {
+                    if selected { recurrenceWeekdays.remove(day) } else { recurrenceWeekdays.insert(day) }
+                } label: {
+                    Text(RecurrenceRuleItem.weekdayName(day))
+                        .font(.caption.weight(.medium))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        .frame(maxWidth: .infinity, minHeight: 36)
+                        .foregroundStyle(selected ? Color.white : .primary)
+                        .background(selected ? green : Color(uiColor: .tertiarySystemFill), in: Capsule())
+                }
+                // A plain style keeps the buttons of one Form row separate.
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityIdentifier("repeatDay-\(day)")
+            }
+        }
+    }
+
     @ViewBuilder private var repeatSection: some View {
         Section("Repeat") {
             Toggle("Repeats", isOn: $repeats)
@@ -288,6 +313,7 @@ struct TaskEditor: View {
                     }
                 }()
                 Stepper("Every \(recurrenceEvery) \(unitName)", value: $recurrenceEvery, in: 1...365)
+                if recurrenceFreq == "weekly" { weekdayChips }
 
                 Picker("End condition", selection: $recurrenceEndType) {
                     Text("Never").tag("none")
@@ -626,7 +652,8 @@ struct TaskEditor: View {
                             endDate: recurrenceEndType == "until_date" ? store.dateString(recurrenceEndDate) : nil,
                             subtaskResetMode: recurrenceSubtaskResetMode != "none" ? recurrenceSubtaskResetMode : nil,
                             trigger: recurrenceTrigger != "on_parent_completion" ? recurrenceTrigger : nil,
-                            createCompletedCopy: recurrenceCreateCompletedCopy ? true : nil
+                            createCompletedCopy: recurrenceCreateCompletedCopy ? true : nil,
+                            weekdays: recurrenceFreq == "weekly" && !recurrenceWeekdays.isEmpty ? recurrenceWeekdays.sorted() : nil
                         ) : nil
 
                         let startArg = hasStartDate ? startDate : nil

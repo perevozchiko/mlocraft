@@ -65,13 +65,80 @@ fn daily_and_weekly_rules_preserve_calendar_alignment_when_completed_late() {
         )
         .unwrap();
     workspace
-        .set_recurrence(weekly, Some(RecurrenceRule::Weekly { every: 1 }))
+        .set_recurrence(
+            weekly,
+            Some(RecurrenceRule::Weekly {
+                every: 1,
+                days: WeekdaySet::default(),
+            }),
+        )
         .unwrap();
     workspace
         .complete_task_at(weekly, date(2026, 1, 7))
         .unwrap();
     assert_eq!(workspace.tasks[&weekly].dates.due, Some(date(2026, 1, 12)));
     workspace.validate().unwrap();
+}
+
+#[test]
+fn weekly_days_repeat_on_each_selected_day_of_every_nth_week() {
+    use chrono::Weekday::{Fri, Mon, Sun, Wed};
+    let mut workspace = Workspace::new();
+    let id = workspace.create_task(None, TaskKind::Task, "Gym").unwrap();
+    workspace
+        .set_dates(
+            id,
+            TaskDates {
+                start: Some(date(2026, 1, 6)),
+                due: Some(date(2026, 1, 7)), // Wednesday
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let rule = RecurrenceRule::Weekly {
+        every: 2,
+        days: WeekdaySet::from_iter([Mon, Wed, Fri]),
+    };
+    workspace.set_recurrence(id, Some(rule)).unwrap();
+    for (completed, next) in [
+        (date(2026, 1, 5), date(2026, 1, 9)), // early: still moves past this occurrence
+        (date(2026, 1, 9), date(2026, 1, 19)), // the week in between is left out
+        (date(2026, 1, 20), date(2026, 1, 21)), // late, within the same week
+        (date(2026, 1, 26), date(2026, 2, 2)), // late, in a week that is left out
+    ] {
+        workspace.complete_task_at(id, completed).unwrap();
+        let task = &workspace.tasks[&id];
+        assert_eq!(task.dates.due, Some(next));
+        assert_eq!(task.dates.start, Some(next.pred_opt().unwrap()));
+        workspace.validate().unwrap();
+    }
+
+    // Sunday ends the week.
+    let rule = RecurrenceRule::Weekly {
+        every: 1,
+        days: WeekdaySet::from_iter([Sun]),
+    };
+    workspace.set_recurrence(id, Some(rule)).unwrap();
+    workspace.complete_task_at(id, date(2026, 2, 8)).unwrap();
+    assert_eq!(workspace.tasks[&id].dates.due, Some(date(2026, 2, 15)));
+    workspace.validate().unwrap();
+
+    // The days are stored as ISO numbers, and a version without them reads the rule.
+    let mut json = serde_json::to_value(rule).unwrap();
+    assert_eq!(
+        json,
+        serde_json::json!({"weekly": {"every": 1, "days": [7]}})
+    );
+    json["weekly"]["days"] = serde_json::json!([8]);
+    assert!(serde_json::from_value::<RecurrenceRule>(json).is_err());
+    let plain = RecurrenceRule::Weekly {
+        every: 1,
+        days: WeekdaySet::default(),
+    };
+    assert_eq!(
+        serde_json::to_value(plain).unwrap(),
+        serde_json::json!({"weekly": {"every": 1}})
+    );
 }
 
 #[test]

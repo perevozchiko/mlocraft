@@ -4,7 +4,8 @@ use mlocraft_core::{
     ActionBlocker, ActionQueryMode, ArchiveOptions, ArchiveScope, ContextId, DependencyMode,
     DependencyRule, DropPosition, FlagId, GoalKind, InvalidDatePolicy, OperationRecord,
     ProjectMode, Recurrence, RecurrenceEnd, RecurrenceRule, RecurrenceTrigger, SubtaskResetMode,
-    TaskDates, TaskId, TaskKind, UndoHistory, Uuid, ViewFilter, ViewGroup, ViewId, Workspace, FILE_VERSION,
+    TaskDates, TaskId, TaskKind, UndoHistory, Uuid, ViewFilter, ViewGroup, ViewId, WeekdaySet,
+    Workspace, FILE_VERSION,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -33,6 +34,9 @@ pub struct RecurrenceDTO {
     pub trigger: Option<String>,
     #[serde(default)]
     pub create_completed_copy: Option<bool>,
+    /// Days of a weekly rule: ISO numbers from 1 (Monday) to 7 (Sunday).
+    #[serde(default)]
+    pub weekdays: WeekdaySet,
 }
 
 fn default_none_str() -> String {
@@ -42,7 +46,7 @@ fn default_none_str() -> String {
 fn recurrence_to_dto(rec: &Recurrence) -> RecurrenceDTO {
     let (frequency, every) = match rec.rule {
         RecurrenceRule::Daily { every } => ("daily".to_string(), every),
-        RecurrenceRule::Weekly { every } => ("weekly".to_string(), every),
+        RecurrenceRule::Weekly { every, .. } => ("weekly".to_string(), every),
         RecurrenceRule::Monthly { every, .. } => ("monthly".to_string(), every),
         RecurrenceRule::Yearly { every, .. } => ("yearly".to_string(), every),
         RecurrenceRule::AfterCompletionDays { days } => ("after_completion".to_string(), days),
@@ -75,6 +79,10 @@ fn recurrence_to_dto(rec: &Recurrence) -> RecurrenceDTO {
         } else {
             None
         },
+        weekdays: match rec.rule {
+            RecurrenceRule::Weekly { days, .. } => days,
+            _ => WeekdaySet::default(),
+        },
     }
 }
 
@@ -89,7 +97,10 @@ fn dto_to_recurrence(
 ) {
     let every = dto.every.max(1);
     let rule = match dto.frequency.as_str() {
-        "weekly" => RecurrenceRule::Weekly { every },
+        "weekly" => RecurrenceRule::Weekly {
+            every,
+            days: dto.weekdays,
+        },
         "monthly" => RecurrenceRule::Monthly {
             every,
             policy: InvalidDatePolicy::ClampToLastDay,

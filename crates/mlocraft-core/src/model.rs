@@ -379,6 +379,55 @@ pub enum InvalidDatePolicy {
     SkipInvalidDates,
 }
 
+/// A set of days of the week, stored as ISO numbers from 1 (Monday) to 7 (Sunday).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "Vec<u8>", into = "Vec<u8>")]
+pub struct WeekdaySet(u8);
+
+impl WeekdaySet {
+    pub fn is_empty(&self) -> bool {
+        self.0 == 0
+    }
+
+    pub fn contains(&self, day: Weekday) -> bool {
+        self.0 & Self::bit(day) != 0
+    }
+
+    /// Adds the day, or removes it if the set has it.
+    pub fn toggle(&mut self, day: Weekday) {
+        self.0 ^= Self::bit(day);
+    }
+
+    fn bit(day: Weekday) -> u8 {
+        1 << day.num_days_from_monday()
+    }
+}
+
+impl FromIterator<Weekday> for WeekdaySet {
+    fn from_iter<I: IntoIterator<Item = Weekday>>(days: I) -> Self {
+        Self(days.into_iter().fold(0, |set, day| set | Self::bit(day)))
+    }
+}
+
+impl TryFrom<Vec<u8>> for WeekdaySet {
+    type Error = String;
+
+    fn try_from(days: Vec<u8>) -> Result<Self, String> {
+        days.into_iter().try_fold(Self(0), |set, day| match day {
+            1..=7 => Ok(Self(set.0 | 1 << (day - 1))),
+            _ => Err(format!("invalid day of the week: {day}")),
+        })
+    }
+}
+
+impl From<WeekdaySet> for Vec<u8> {
+    fn from(set: WeekdaySet) -> Self {
+        (1..=7)
+            .filter(|day| set.0 & (1 << (day - 1)) != 0)
+            .collect()
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RecurrenceRule {
@@ -387,6 +436,9 @@ pub enum RecurrenceRule {
     },
     Weekly {
         every: u32,
+        /// The days of the week to repeat on. Empty means the day of the due date.
+        #[serde(default, skip_serializing_if = "WeekdaySet::is_empty")]
+        days: WeekdaySet,
     },
     Monthly {
         every: u32,

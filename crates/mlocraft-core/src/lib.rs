@@ -22,7 +22,7 @@ mod workspace_tree;
 mod workspace_validation;
 mod workspace_views;
 
-use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime};
+use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime, Weekday};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt::{self, Display, Formatter};
@@ -405,7 +405,7 @@ impl RecurrenceRule {
     fn validate(self) -> Result<(), CoreError> {
         let interval = match self {
             Self::Daily { every }
-            | Self::Weekly { every }
+            | Self::Weekly { every, .. }
             | Self::Monthly { every, .. }
             | Self::Yearly { every, .. } => every,
             Self::AfterCompletionDays { days } => days,
@@ -428,7 +428,7 @@ impl Recurrence {
         let offset = i128::from(ordinal)
             * i128::from(match self.rule {
                 RecurrenceRule::Daily { every }
-                | RecurrenceRule::Weekly { every }
+                | RecurrenceRule::Weekly { every, .. }
                 | RecurrenceRule::Monthly { every, .. }
                 | RecurrenceRule::Yearly { every, .. } => every,
                 RecurrenceRule::AfterCompletionDays { .. } => {
@@ -478,6 +478,43 @@ impl Recurrence {
         }
     }
 
+    /// The first of `days` after both the current occurrence and `resolved_at`, in
+    /// every `every`-th week counted from the week of the current occurrence.
+    fn next_weekday(
+        self,
+        every: u32,
+        days: WeekdaySet,
+        resolved_at: NaiveDate,
+    ) -> Result<NaiveDate, CoreError> {
+        let anchor = self.anchor.ok_or(CoreError::InvalidRecurrence(
+            "calendar recurrence requires an anchor",
+        ))?;
+        let add_days = |date: NaiveDate, days: i64| {
+            date.checked_add_signed(Duration::days(days))
+                .ok_or(CoreError::RecurrenceExhausted)
+        };
+        let every = i64::from(every.max(1));
+        let first_monday = add_days(anchor, -i64::from(anchor.weekday().num_days_from_monday()))?;
+        let mut date = add_days(anchor.max(resolved_at), 1)?;
+        loop {
+            let week = date.signed_duration_since(first_monday).num_days() / 7;
+            if week % every != 0 {
+                date = add_days(first_monday, (week / every + 1) * every * 7)?;
+            } else if days.contains(date.weekday()) {
+                return Ok(date);
+            } else {
+                date = add_days(date, 1)?;
+            }
+        }
+    }
+
+    /// Whether every occurrence becomes the anchor of the next one. Rules with days of
+    /// the week do: their dates are not evenly spaced, and versions that do not know
+    /// the days then still read a valid weekly rule.
+    fn moves_anchor(self) -> bool {
+        matches!(self.rule, RecurrenceRule::Weekly { days, .. } if !days.is_empty())
+    }
+
     fn next_after(self, resolved_at: NaiveDate) -> Result<(u64, NaiveDate), CoreError> {
         if let RecurrenceRule::AfterCompletionDays { days } = self.rule {
             let ordinal = self
@@ -489,13 +526,18 @@ impl Recurrence {
                 .ok_or(CoreError::RecurrenceExhausted)?;
             return Ok((ordinal, due));
         }
+        if let RecurrenceRule::Weekly { every, days } = self.rule {
+            if !days.is_empty() {
+                return Ok((0, self.next_weekday(every, days, resolved_at)?));
+            }
+        }
         let mut ordinal = self
             .ordinal
             .checked_add(1)
             .ok_or(CoreError::RecurrenceExhausted)?;
         if let Some(anchor) = self.anchor {
             match self.rule {
-                RecurrenceRule::Daily { every } | RecurrenceRule::Weekly { every } => {
+                RecurrenceRule::Daily { every } | RecurrenceRule::Weekly { every, .. } => {
                     let step = i64::from(every)
                         * if matches!(self.rule, RecurrenceRule::Weekly { .. }) {
                             7

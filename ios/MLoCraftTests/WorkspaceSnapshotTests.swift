@@ -1135,7 +1135,8 @@ final class WorkspaceSnapshotTests: XCTestCase {
             endDate: nil,
             subtaskResetMode: "reset_all",
             trigger: "on_parent_completion",
-            createCompletedCopy: true
+            createCompletedCopy: true,
+            weekdays: [2, 4]
         )
 
         let updated = store.update(
@@ -1175,6 +1176,9 @@ final class WorkspaceSnapshotTests: XCTestCase {
         XCTAssertEqual(reloadedRec.frequency, "weekly")
         XCTAssertEqual(reloadedRec.subtaskResetMode, "reset_all")
         XCTAssertEqual(reloadedRec.createCompletedCopy, true)
+        XCTAssertEqual(reloadedRec.weekdays, [2, 4])
+        XCTAssertEqual(Set(RecurrenceRuleItem.weekdayOrder), Set(1...7))
+        XCTAssertEqual(RecurrenceRuleItem.weekdayName(7), Calendar.current.shortStandaloneWeekdaySymbols[0])
 
         // 2. Test Saved View ordering and custom groups
         let v1 = store.saveView(id: nil, name: "View Beta", onlyNextActions: true, group: "CustomGroup", order: 2)

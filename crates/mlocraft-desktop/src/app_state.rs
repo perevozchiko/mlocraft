@@ -273,6 +273,7 @@ impl DesktopApp {
             move_parent: None,
             recurrence_kind: RecurrenceKind::None,
             recurrence_every: 1,
+            recurrence_days: WeekdaySet::default(),
             recurrence_policy: InvalidDatePolicy::ClampToLastDay,
             recurrence_end_mode: RecurrenceEndMode::Infinite,
             recurrence_end_count: 10,

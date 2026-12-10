@@ -651,7 +651,13 @@ fn clone_task_branch_with_anchor_shifts_all_dates_and_resets_occurrences() {
         )
         .unwrap();
     workspace
-        .set_recurrence(t1, Some(RecurrenceRule::Weekly { every: 1 }))
+        .set_recurrence(
+            t1,
+            Some(RecurrenceRule::Weekly {
+                every: 1,
+                days: WeekdaySet::default(),
+            }),
+        )
         .unwrap();
     workspace.complete_task_at(t1, date(2026, 3, 5)).unwrap();
     assert_eq!(workspace.tasks[&t1].occurrences.len(), 1);

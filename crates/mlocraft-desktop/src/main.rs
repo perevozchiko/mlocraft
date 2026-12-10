@@ -73,7 +73,7 @@ use mlocraft_core::{
     ProjectMode, RecurrenceEnd, RecurrenceRule, RecurrenceTrigger, ReportFormat, ReportOptions,
     ReportScope, SavedViewExport, SubtaskResetMode, TaskDates, TaskId, TaskKind, TaskStatus,
     TaskTextStyle, TextScope, UndoHistory, Uuid, ViewFilter, ViewGroup, ViewHierarchy, ViewId,
-    ViewSort, Workspace,
+    ViewSort, WeekdaySet, Workspace,
 };
 use serde::{Deserialize, Serialize};
 
@@ -375,6 +375,7 @@ struct DesktopApp {
     move_parent: Option<TaskId>,
     recurrence_kind: RecurrenceKind,
     recurrence_every: u32,
+    recurrence_days: WeekdaySet,
     recurrence_policy: InvalidDatePolicy,
     recurrence_end_mode: RecurrenceEndMode,
     recurrence_end_count: u32,

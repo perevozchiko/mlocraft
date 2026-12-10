@@ -25,9 +25,11 @@ struct RecurrenceRuleItem: Codable, Equatable {
     var subtaskResetMode: String? // "none", "reset_all", "reset_if_all_completed"
     var trigger: String? // "on_parent_completion", "on_any_subtask_completed", "on_all_subtasks_completed"
     var createCompletedCopy: Bool?
+    /// Days of a weekly rule, from 1 (Monday) to 7 (Sunday). None means the day of the due date.
+    var weekdays: [Int]?
 
     enum CodingKeys: String, CodingKey {
-        case frequency, every
+        case frequency, every, weekdays
         case endType = "end_type"
         case endOccurrences = "end_occurrences"
         case endDate = "end_date"
@@ -39,13 +41,26 @@ struct RecurrenceRuleItem: Codable, Equatable {
     var summary: String {
         let freqStr: String
         switch frequency {
-        case "weekly": freqStr = every == 1 ? String(localized: "Weekly") : String(localized: "Every \(every) weeks")
+        case "weekly":
+            let interval = every == 1 ? String(localized: "Weekly") : String(localized: "Every \(every) weeks")
+            let days = Self.weekdayOrder.filter { weekdays?.contains($0) == true }.map(Self.weekdayName)
+            freqStr = days.isEmpty ? interval : "\(interval): \(days.joined(separator: ", "))"
         case "monthly": freqStr = every == 1 ? String(localized: "Monthly") : String(localized: "Every \(every) months")
         case "yearly": freqStr = every == 1 ? String(localized: "Yearly") : String(localized: "Every \(every) years")
         case "after_completion": freqStr = every == 1 ? String(localized: "1 day after completion") : String(localized: "\(every) days after completion")
         default: freqStr = every == 1 ? String(localized: "Daily") : String(localized: "Every \(every) days")
         }
         return freqStr
+    }
+
+    /// The days from 1 (Monday) to 7 (Sunday), starting with the first day of the user's week.
+    static var weekdayOrder: [Int] {
+        let first = (Calendar.current.firstWeekday + 5) % 7 + 1
+        return (0..<7).map { (first - 1 + $0) % 7 + 1 }
+    }
+
+    static func weekdayName(_ day: Int) -> String {
+        Calendar.current.shortStandaloneWeekdaySymbols[day % 7]
     }
 }
 
