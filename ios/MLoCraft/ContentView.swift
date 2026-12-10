@@ -52,6 +52,7 @@ struct ContentView: View {
     @State private var datesEditorTask: TaskItem?
     @State private var reminderEditorTask: TaskItem?
     @State private var movingTask: TaskItem?
+    @State private var cloningTask: TaskItem?
     @State private var movingMultiple = false
     @State private var searchText = ""
     @State private var searchScopeTitle = true
@@ -254,6 +255,7 @@ struct ContentView: View {
         .sheet(item: $datesEditorTask) { StartAndDueSheet(task: $0) }
         .sheet(item: $reminderEditorTask) { ReminderSheet(task: $0) }
         .sheet(item: $movingTask) { MoveTaskSheet(task: $0) }
+        .sheet(item: $cloningTask) { CloneTaskSheet(task: $0) }
         .sheet(isPresented: $movingMultiple) { MoveTaskSheet(taskIDs: Array(selectedTaskIDs)) }
         .sheet(item: $shareDocument) { ShareSheet(url: $0.url) }
         .sheet(isPresented: $showingSavedViews) { EditViewsSheet() }
@@ -1093,6 +1095,9 @@ struct ContentView: View {
                         Menu {
                             Button("Preview", systemImage: "eye") { previewTask = task }
                             Button("Move", systemImage: "folder") { movingTask = task }
+                            if task.id != store.snapshot.inbox {
+                                Button("Create copy", systemImage: "plus.square.on.square") { cloningTask = task }
+                            }
                             Button("Trash", systemImage: "trash", role: .destructive) {
                                 store.trash(task)
                                 selectedID = nil

@@ -65,6 +65,71 @@ struct MoveTaskSheet: View {
     }
 }
 
+/// Copies a task with its subtasks, for example a project that serves as a template.
+struct CloneTaskSheet: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    @Environment(\.dismiss) private var dismiss
+    let task: TaskItem
+    /// Nil leaves the dates as they are.
+    @State private var anchor: TemplateAnchor?
+    @State private var date: Date
+
+    init(task: TaskItem) {
+        self.task = task
+        let anchor = Self.anchors(of: task).first
+        _anchor = State(initialValue: anchor)
+        _date = State(initialValue: anchor?.date(of: task) ?? .now)
+    }
+
+    private static func anchors(of task: TaskItem) -> [TemplateAnchor] {
+        // The order in which the desktop app suggests them.
+        [.due, .start, .review].filter { $0.date(of: task) != nil }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                let anchors = Self.anchors(of: task)
+                if !anchors.isEmpty {
+                    Section {
+                        Picker("Move dates by", selection: $anchor) {
+                            Text("Keep dates").tag(TemplateAnchor?.none)
+                            ForEach(anchors) { Text($0.title).tag(TemplateAnchor?.some($0)) }
+                        }
+                        .accessibilityIdentifier("cloneAnchor")
+                        if anchor != nil {
+                            DatePicker("New date", selection: $date, displayedComponents: .date)
+                                .accessibilityIdentifier("cloneDate")
+                        }
+                    } footer: {
+                        if anchor != nil { Text("All dates of the task and its subtasks move by the same number of days.") }
+                    }
+                }
+                Section {
+                    Text(task.title)
+                } footer: {
+                    Text("The copy includes the subtasks.")
+                }
+            }
+            .onChange(of: anchor) { _, anchor in
+                if let value = anchor?.date(of: task) { date = value }
+            }
+            .navigationTitle("Create copy")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Create") {
+                        let id = anchor.map { store.cloneFromTemplate(task, anchor: $0, date: date) } ?? store.duplicate(task)
+                        if id != nil { dismiss() }
+                    }
+                    .accessibilityIdentifier("createCopy")
+                }
+            }
+        }
+    }
+}
+
 struct NoteEditorSheet: View {
     @EnvironmentObject private var store: WorkspaceStore
     @Environment(\.dismiss) private var dismiss

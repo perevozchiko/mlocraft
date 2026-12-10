@@ -232,3 +232,9 @@
 "No reminders" = "Нет напоминаний";
 "Imported: %lld" = "Импортировано: %lld";
 "The number of reminders that were not imported yet." = "Сколько напоминаний ещё не импортировано.";
+"Move dates by" = "Сдвинуть даты по";
+"Keep dates" = "Не сдвигать";
+"New date" = "Новая дата";
+"All dates of the task and its subtasks move by the same number of days." = "Все даты задачи и подзадач сдвинутся на одинаковое число дней.";
+"The copy includes the subtasks." = "Копия включает подзадачи.";
+"Create copy" = "Создать копию";

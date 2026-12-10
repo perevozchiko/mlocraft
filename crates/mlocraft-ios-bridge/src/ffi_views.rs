@@ -227,6 +227,48 @@ pub unsafe extern "C" fn mlocraft_duplicate_task(
     })
 }
 
+/// Copies a branch and moves all its dates so that the date of the root chosen by
+/// `anchor` (0 start, 1 due, 2 review) becomes the given one.
+///
+/// # Safety
+/// The handle is exclusively accessed; out_id is writable; error pointer is writable or null.
+#[no_mangle]
+pub unsafe extern "C" fn mlocraft_clone_from_template(
+    handle: *mut Handle,
+    id: u64,
+    anchor: u32,
+    year: i32,
+    month: u32,
+    day: u32,
+    out_id: *mut u64,
+    out_error: *mut *mut c_char,
+) -> bool {
+    guard(false, out_error, || {
+        if out_id.is_null() {
+            error(out_error, "missing output ID pointer");
+            return false;
+        }
+        let mut clone_id = None;
+        let saved = apply(handle, out_error, |ws| {
+            let anchor = match anchor {
+                0 => AnchorDateType::Start,
+                1 => AnchorDateType::Due,
+                2 => AnchorDateType::Review,
+                _ => return Err("invalid anchor date".into()),
+            };
+            let new_id = ws
+                .clone_task_branch_with_anchor(TaskId(id), anchor, date(year, month, day)?)
+                .map_err(|e| e.to_string())?;
+            clone_id = Some(new_id);
+            Ok(())
+        });
+        if saved {
+            *out_id = clone_id.expect("cloned task id").0;
+        }
+        saved
+    })
+}
+
 /// # Safety
 /// The handle is exclusively accessed; out_id is writable; error pointer is writable or null.
 #[no_mangle]

@@ -448,6 +448,57 @@ fn reordering_or_renaming_views_preserves_hidden_filter_and_hotkey() {
 }
 
 #[test]
+fn a_branch_is_cloned_from_a_template_with_its_dates_moved() {
+    let path = std::env::temp_dir().join(format!("mlocraft-template-{}.json", Uuid::new_v4()));
+    let day = |d| NaiveDate::from_ymd_opt(2026, 3, d).unwrap();
+    let mut workspace = Workspace::new();
+    let project = workspace
+        .create_task(None, TaskKind::Project, "Trip")
+        .unwrap();
+    let step = workspace
+        .create_task(Some(project), TaskKind::Task, "Pack")
+        .unwrap();
+    for (id, due) in [(project, 10), (step, 8)] {
+        let dates = TaskDates {
+            due: Some(day(due)),
+            ..TaskDates::default()
+        };
+        workspace.set_dates(id, dates).unwrap();
+    }
+    workspace.save_json(&path).unwrap();
+    let mut handle = Handle {
+        path: path.clone(),
+        workspace,
+        history: UndoHistory::default(),
+    };
+    let mut error = std::ptr::null_mut();
+    let mut id = 0;
+    let mut clone = |handle: &mut Handle, anchor, day, id: &mut u64| unsafe {
+        mlocraft_clone_from_template(handle, project.0, anchor, 2026, 3, day, id, &mut error)
+    };
+    assert!(clone(&mut handle, 1, 20, &mut id));
+    let copy = &handle.workspace.tasks[&TaskId(id)];
+    assert_eq!(copy.title, "Trip");
+    assert_eq!(copy.dates.due, Some(day(20)));
+    assert_eq!(
+        handle.workspace.tasks[&copy.children[0]].dates.due,
+        Some(day(18))
+    );
+    assert_eq!(handle.workspace.tasks[&project].dates.due, Some(day(10)));
+    // Without the date to count from, with an unknown one or a wrong day, nothing is added.
+    let count = handle.workspace.tasks.len();
+    for (anchor, day) in [(0, 20), (3, 20), (1, 32)] {
+        let mut rejected = 0;
+        assert!(!clone(&mut handle, anchor, day, &mut rejected));
+        assert_eq!(rejected, 0);
+    }
+    assert_eq!(handle.workspace.tasks.len(), count);
+    unsafe { mlocraft_string_free(error) };
+    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_file(format!("{}.bak", path.display()));
+}
+
+#[test]
 fn dashboards_are_edited_and_move_tasks_between_their_panes() {
     let path = std::env::temp_dir().join(format!("mlocraft-dash-{}.json", Uuid::new_v4()));
     let mut workspace = Workspace::new();

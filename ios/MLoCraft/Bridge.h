@@ -23,6 +23,7 @@ bool mlocraft_edit(MLoCraftHandle *handle, uint64_t id, const char *title, const
 bool mlocraft_edit_details(MLoCraftHandle *handle, uint64_t id, const char *title, const char *notes, bool has_due, int32_t year, uint32_t month, uint32_t day, char **out_error);
 bool mlocraft_update_task(MLoCraftHandle *handle, uint64_t id, const char *json, char **out_error);
 bool mlocraft_duplicate_task(MLoCraftHandle *handle, uint64_t id, uint64_t *out_id, char **out_error);
+bool mlocraft_clone_from_template(MLoCraftHandle *handle, uint64_t id, uint32_t anchor, int32_t year, uint32_t month, uint32_t day, uint64_t *out_id, char **out_error);
 bool mlocraft_duplicate_task_at(MLoCraftHandle *handle, uint64_t id, uint64_t target, bool as_child, uint64_t *out_id, char **out_error);
 bool mlocraft_move_task(MLoCraftHandle *handle, uint64_t id, uint64_t parent, char **out_error);
 bool mlocraft_move_tasks(MLoCraftHandle *handle, const uint64_t *ids, size_t count, uint64_t parent, char **out_error);

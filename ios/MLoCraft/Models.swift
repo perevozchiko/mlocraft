@@ -472,6 +472,29 @@ struct ImportedReminder: Equatable, Sendable {
     let alarm: Date?
 }
 
+/// The date of a template that gets the chosen value in its copy. The other dates of the branch move with it.
+enum TemplateAnchor: UInt32, CaseIterable, Identifiable {
+    case start = 0, due, review
+
+    var id: UInt32 { rawValue }
+
+    var title: String {
+        switch self {
+        case .start: String(localized: "Start")
+        case .due: String(localized: "Due")
+        case .review: String(localized: "Review")
+        }
+    }
+
+    func date(of task: TaskItem) -> Date? {
+        switch self {
+        case .start: task.startDate
+        case .due: task.dueDate
+        case .review: task.nextReviewDate
+        }
+    }
+}
+
 /// The core's `ViewFilter`. Choices are the core's JSON names.
 struct ViewFilter: Codable, Equatable {
     var statuses: [String]?

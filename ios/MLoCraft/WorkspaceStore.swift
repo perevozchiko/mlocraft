@@ -716,6 +716,16 @@ final class WorkspaceStore: ObservableObject {
         return success ? newID : nil
     }
 
+    /// Copies a branch and moves its dates with the anchor, which gets the given date.
+    func cloneFromTemplate(_ task: TaskItem, anchor: TemplateAnchor, date: Date) -> UInt64? {
+        var newID: UInt64 = 0
+        let parts = gregorianCalendar.dateComponents([.year, .month, .day], from: date)
+        let success = perform {
+            mlocraft_clone_from_template($0, task.id, anchor.rawValue, Int32(parts.year!), UInt32(parts.month!), UInt32(parts.day!), &newID, $1)
+        }
+        return success ? newID : nil
+    }
+
     @discardableResult
     private func duplicate(_ taskID: UInt64, at targetID: UInt64, asChild: Bool) -> UInt64? {
         var newID: UInt64 = 0

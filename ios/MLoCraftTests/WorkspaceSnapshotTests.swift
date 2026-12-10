@@ -1068,6 +1068,28 @@ final class WorkspaceSnapshotTests: XCTestCase {
     }
 
     @MainActor
+    func testABranchIsClonedFromATemplateWithItsDatesMoved() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = WorkspaceStore(fileURL: folder.appendingPathComponent("workspace.json"))
+        let project = try XCTUnwrap(store.createTask(title: "Trip", kind: .project))
+        let step = try XCTUnwrap(store.createTask(title: "Pack", parent: project))
+        for (id, due) in [(project, "2040-03-10"), (step, "2040-03-08")] {
+            let task = try XCTUnwrap(store.snapshot.byID[id])
+            XCTAssertTrue(store.update(task, title: task.title, notes: "", start: nil, due: TaskItem.calendarDate(due), contexts: [], flag: task.flag))
+        }
+        let date = try XCTUnwrap(TaskItem.calendarDate("2040-03-20"))
+        let template = try XCTUnwrap(store.snapshot.byID[project])
+        let clone = try XCTUnwrap(store.cloneFromTemplate(template, anchor: .due, date: date))
+        let copy = try XCTUnwrap(store.snapshot.byID[clone])
+        XCTAssertEqual(copy.due, "2040-03-20")
+        XCTAssertEqual(copy.children.compactMap { store.snapshot.byID[$0]?.due }, ["2040-03-18"])
+        // The project has no start date to count from.
+        XCTAssertNil(store.cloneFromTemplate(template, anchor: .start, date: date))
+    }
+
+    @MainActor
     func testRemindersBecomeTasksInTheInbox() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
