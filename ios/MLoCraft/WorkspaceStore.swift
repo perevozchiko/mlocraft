@@ -817,6 +817,28 @@ final class WorkspaceStore: ObservableObject {
         return saved ? id : nil
     }
 
+    /// Nil removes the place.
+    @discardableResult
+    func setPlace(_ place: ContextPlace?, ofContext id: UInt64) -> Bool {
+        perform {
+            mlocraft_set_context_place($0, id, place?.point.latitude ?? 0, place?.point.longitude ?? 0, place?.radius ?? 0, $1)
+        }
+    }
+
+    /// The actions that can be done at a point, most important first.
+    func nearbyActions(at point: MapPoint) -> [UInt64] {
+        guard let handle else { return [] }
+        let parts = today
+        var rawError: UnsafeMutablePointer<CChar>?
+        guard let pointer = mlocraft_nearby_actions(handle, point.latitude, point.longitude, Int32(parts.year!),
+                                                    UInt32(parts.month!), UInt32(parts.day!), &rawError) else {
+            mlocraft_string_free(rawError)
+            return []
+        }
+        defer { mlocraft_string_free(pointer) }
+        return (try? JSONDecoder().decode([UInt64].self, from: Data(String(cString: pointer).utf8))) ?? []
+    }
+
     func addDefaultFlags() {
         perform { mlocraft_add_default_flags($0, $1) }
     }

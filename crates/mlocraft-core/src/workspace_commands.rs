@@ -691,6 +691,18 @@ impl Workspace {
                     }
                 }
             }
+            WorkspaceCommand::SetContextPlace {
+                context_uuid,
+                place,
+            } => {
+                let Some(id) = self.context_id_by_uuid(*context_uuid) else {
+                    if is_remote {
+                        return Ok(());
+                    }
+                    return Err(CoreError::ContextUuidNotFound(*context_uuid));
+                };
+                self.set_context_place(id, *place)?;
+            }
             WorkspaceCommand::SetContextInclusions {
                 context_uuid,
                 included_context_uuids,

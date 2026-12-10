@@ -393,6 +393,62 @@ pub unsafe extern "C" fn mlocraft_create_context(
     })
 }
 
+/// Sets the place of a context. A radius of 0 m removes it.
+///
+/// # Safety
+/// The handle is exclusively accessed and error pointer is writable or null.
+#[no_mangle]
+pub unsafe extern "C" fn mlocraft_set_context_place(
+    handle: *mut Handle,
+    id: u64,
+    latitude: f64,
+    longitude: f64,
+    radius: u32,
+    out_error: *mut *mut c_char,
+) -> bool {
+    guard(false, out_error, || {
+        apply(handle, out_error, |ws| {
+            let place = match radius {
+                0 => None,
+                _ => Some(Place::new(latitude, longitude, radius).map_err(|e| e.to_string())?),
+            };
+            ws.set_context_place(ContextId(id), place)
+                .map_err(|e| e.to_string())
+        })
+    })
+}
+
+/// The IDs of the actions that can be done at a point, as a JSON array.
+///
+/// # Safety
+/// `handle` is live; `out_error` is writable or null.
+#[no_mangle]
+pub unsafe extern "C" fn mlocraft_nearby_actions(
+    handle: *const Handle,
+    latitude: f64,
+    longitude: f64,
+    year: i32,
+    month: u32,
+    day: u32,
+    out_error: *mut *mut c_char,
+) -> *mut c_char {
+    guard(std::ptr::null_mut(), out_error, || {
+        let result = (|| {
+            let handle = handle.as_ref().ok_or("missing workspace handle")?;
+            let today = date(year, month, day)?;
+            let ids = handle.workspace.nearby_actions(latitude, longitude, today);
+            serde_json::to_string(&ids).map_err(|e| e.to_string())
+        })();
+        match result {
+            Ok(json) => output(&json),
+            Err(message) => {
+                error(out_error, &message);
+                std::ptr::null_mut()
+            }
+        }
+    })
+}
+
 /// # Safety
 /// The handle is exclusively accessed and error pointer is writable or null.
 #[no_mangle]

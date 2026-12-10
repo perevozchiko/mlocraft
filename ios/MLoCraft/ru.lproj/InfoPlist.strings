@@ -2,3 +2,4 @@
 "Add reminder" = "Добавить напоминание";
 "Open Inbox" = "Открыть Входящие";
 "NSRemindersFullAccessUsageDescription" = "MLoCraft читает напоминания, чтобы по вашей просьбе скопировать их во входящие.";
+"NSLocationWhenInUseUsageDescription" = "MLoCraft находит задачи, которые можно сделать там, где вы находитесь.";

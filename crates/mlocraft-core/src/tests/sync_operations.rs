@@ -956,3 +956,58 @@ fn tags_time_required_and_hiding_reach_another_device() {
     assert_eq!(send(&mut source, &before, &mut replica), 3);
     assert_eq!(values(&replica), (Vec::new(), None, false));
 }
+
+#[test]
+fn the_place_of_a_context_lists_its_actions_and_is_synced() {
+    for (latitude, longitude, radius) in [
+        (90.1, 0.0, 100),
+        (0.0, -180.1, 100),
+        (f64::NAN, 0.0, 100),
+        (0.0, 0.0, 0),
+        (0.0, 0.0, Place::MAX_RADIUS_M + 1),
+    ] {
+        assert!(Place::new(latitude, longitude, radius).is_err());
+    }
+    let (latitude, longitude) = (55.751_244, 37.618_423);
+    let place = Place::new(latitude, longitude, 200).unwrap();
+    assert!(place.contains(latitude, longitude));
+    // A thousandth of a degree of latitude is 111 m anywhere, of longitude 63 m here.
+    assert!(place.contains(latitude + 0.001, longitude));
+    assert!(!place.contains(latitude + 0.002, longitude));
+    assert!(place.contains(latitude, longitude + 0.003));
+    assert!(!place.contains(latitude, longitude + 0.004));
+    // Across the 180th meridian.
+    let fiji = Place::new(-17.0, 179.999, 1000).unwrap();
+    assert!(fiji.contains(-17.0, -179.999));
+
+    let mut source = Workspace::new();
+    let mut replica = replica_with_other_ids();
+    let before = source.clone();
+    let today = NaiveDate::from_ymd_opt(2026, 1, 5).unwrap();
+    let mall = source.create_context("Mall").unwrap();
+    let shop = source.create_context("Shop").unwrap();
+    let home = source.create_context("Home").unwrap();
+    source.add_context_inclusion(mall, shop).unwrap();
+    source.set_context_place(mall, Some(place)).unwrap();
+    let mut ids = Vec::new();
+    for (title, context) in [("Park", mall), ("Buy", shop), ("Clean", home)] {
+        let id = source.create_task(None, TaskKind::Task, title).unwrap();
+        source.add_task_context(id, context).unwrap();
+        ids.push(id);
+    }
+    let nearby = |latitude| {
+        let mut found = source.nearby_actions(latitude, longitude, today);
+        found.sort();
+        found
+    };
+    assert_eq!(nearby(latitude), ids[..2]);
+    assert!(nearby(latitude + 1.0).is_empty());
+
+    send(&mut source, &before, &mut replica);
+    let uuid = source.contexts[&mall].uuid;
+    assert_eq!(replica.context_by_uuid(uuid).unwrap().place, Some(place));
+    let before = source.clone();
+    source.set_context_place(mall, None).unwrap();
+    assert_eq!(send(&mut source, &before, &mut replica), 1);
+    assert_eq!(replica.context_by_uuid(uuid).unwrap().place, None);
+}

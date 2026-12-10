@@ -202,6 +202,11 @@ pub unsafe extern "C" fn mlocraft_snapshot(
                     .map(|context| ContextDTO {
                         id: context.id,
                         name: &context.name,
+                        place: context.place.map(|place| PlaceDTO {
+                            latitude: place.latitude(),
+                            longitude: place.longitude(),
+                            radius: place.radius_m(),
+                        }),
                     })
                     .collect(),
                 flags: ws

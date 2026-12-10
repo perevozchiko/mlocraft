@@ -47,6 +47,8 @@ bool mlocraft_archive_completed(MLoCraftHandle *handle, uint64_t *out_count, cha
 bool mlocraft_archive_preview(const MLoCraftHandle *handle, const char *options_json, uint64_t *out_count, char **out_error);
 bool mlocraft_archive_with_options(MLoCraftHandle *handle, const char *options_json, uint64_t *out_count, char **out_error);
 char *mlocraft_sync_info(const MLoCraftHandle *handle, char **out_error);
+bool mlocraft_set_context_place(MLoCraftHandle *handle, uint64_t id, double latitude, double longitude, uint32_t radius, char **out_error);
+char *mlocraft_nearby_actions(const MLoCraftHandle *handle, double latitude, double longitude, int32_t year, uint32_t month, uint32_t day, char **out_error);
 char *mlocraft_pending_changes(const MLoCraftHandle *handle, char **out_error);
 char *mlocraft_pending_operations(const MLoCraftHandle *handle, char **out_error);
 bool mlocraft_acknowledge_operations(MLoCraftHandle *handle, const char *op_ids_json, uint64_t server_cursor, char **out_error);

@@ -222,6 +222,10 @@ pub enum WorkspaceCommand {
         context_uuid: Uuid,
         included_context_uuids: Vec<Uuid>,
     },
+    SetContextPlace {
+        context_uuid: Uuid,
+        place: Option<Place>,
+    },
     DeleteContext {
         context_uuid: Uuid,
     },

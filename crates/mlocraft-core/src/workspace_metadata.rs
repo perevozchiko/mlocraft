@@ -26,9 +26,23 @@ impl Workspace {
                 notes: String::new(),
                 always_closed: false,
                 schedule_hours: String::new(),
+                place: None,
             },
         );
         Ok(id)
+    }
+
+    pub fn set_context_place(
+        &mut self,
+        id: ContextId,
+        place: Option<Place>,
+    ) -> Result<(), CoreError> {
+        let context = self
+            .contexts
+            .get_mut(&id)
+            .ok_or(CoreError::ContextNotFound(id))?;
+        context.place = place;
+        Ok(())
     }
 
     pub fn rename_context(

@@ -675,6 +675,57 @@ pub struct Context {
     pub always_closed: bool,
     #[serde(default)]
     pub schedule_hours: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<Place>,
+}
+
+/// Where the tasks of a context can be done. Coordinates are in millionths of a degree.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Place {
+    latitude_e6: i32,
+    longitude_e6: i32,
+    radius_m: u32,
+}
+
+impl Place {
+    pub const MAX_RADIUS_M: u32 = 100_000;
+
+    pub fn new(latitude: f64, longitude: f64, radius_m: u32) -> Result<Self, CoreError> {
+        // Not-a-number is in no range.
+        if !(-90.0..=90.0).contains(&latitude)
+            || !(-180.0..=180.0).contains(&longitude)
+            || !(1..=Self::MAX_RADIUS_M).contains(&radius_m)
+        {
+            return Err(CoreError::InvalidPlace);
+        }
+        Ok(Self {
+            latitude_e6: (latitude * 1e6).round() as i32,
+            longitude_e6: (longitude * 1e6).round() as i32,
+            radius_m,
+        })
+    }
+
+    pub fn latitude(&self) -> f64 {
+        f64::from(self.latitude_e6) / 1e6
+    }
+
+    pub fn longitude(&self) -> f64 {
+        f64::from(self.longitude_e6) / 1e6
+    }
+
+    pub fn radius_m(&self) -> u32 {
+        self.radius_m
+    }
+
+    pub fn contains(&self, latitude: f64, longitude: f64) -> bool {
+        const EARTH_RADIUS_M: f64 = 6_371_008.8;
+        let (from, to) = (self.latitude().to_radians(), latitude.to_radians());
+        let half_north = (to - from) / 2.0;
+        let half_east = (longitude - self.longitude()).to_radians() / 2.0;
+        // The haversine formula.
+        let a = half_north.sin().powi(2) + from.cos() * to.cos() * half_east.sin().powi(2);
+        2.0 * EARTH_RADIUS_M * a.clamp(0.0, 1.0).sqrt().asin() <= f64::from(self.radius_m)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

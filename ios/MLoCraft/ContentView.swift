@@ -53,6 +53,7 @@ struct ContentView: View {
     @State private var reminderEditorTask: TaskItem?
     @State private var movingTask: TaskItem?
     @State private var cloningTask: TaskItem?
+    @StateObject private var location = LocationFinder()
     @State private var movingMultiple = false
     @State private var searchText = ""
     @State private var searchScopeTitle = true
@@ -185,6 +186,7 @@ struct ContentView: View {
             }
             .animation(isUITesting ? nil : .easeInOut(duration: 0.25), value: previewTask?.id)
         }
+        .modifier(NearbyList(isShown: selectedSection == "nearby", isCovered: menuOpen || previewTask != nil, location: location))
         .sheet(isPresented: $adding) { NewTaskSheet(parent: addingUnder ?? 0) }
         .confirmationDialog("Filter by context", isPresented: $showingContextFilter) {
             Button("All Tasks") { selectedSection = "all" }
@@ -355,6 +357,7 @@ struct ContentView: View {
         case "projects": return String(localized: "Projects")
         case "completed": return "Completed Recently"
         case "modified": return "Modified Recently"
+        case "nearby": return String(localized: "Nearby")
         default:
             if selectedSection.starts(with: "context:") {
                 let id = UInt64(selectedSection.dropFirst("context:".count)) ?? 0
@@ -470,6 +473,9 @@ struct ContentView: View {
             let ids = snapshot.tasks.filter { !$0.deleted && $0.status == .active }
                 .sorted { ($0.modifiedDate ?? .distantPast) > ($1.modifiedDate ?? .distantPast) }
                 .prefix(100).map(\.id)
+            return snapshot.rows(in: ids, expandingChildren: false, search: searchText, scopes: scopes)
+        case "nearby":
+            let ids = location.point.map(store.nearbyActions) ?? []
             return snapshot.rows(in: ids, expandingChildren: false, search: searchText, scopes: scopes)
         case "today": return snapshot.rows(in: todayTaskIDs, expandingChildren: false, search: searchText, scopes: scopes)
         case "active": return snapshot.rows(in: snapshot.activeActions, expandingChildren: false, search: searchText, scopes: scopes)

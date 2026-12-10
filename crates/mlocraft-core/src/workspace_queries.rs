@@ -64,6 +64,25 @@ impl Workspace {
 
     /// Sorts the same actionable tasks by MloCraft's own transparent score.
     /// Ties retain the tree order returned by [`Self::next_actions`].
+    /// The actions that can be done at a point: those with a context whose place is there,
+    /// or with a context that such a context includes.
+    pub fn nearby_actions(&self, latitude: f64, longitude: f64, today: NaiveDate) -> Vec<TaskId> {
+        let mut here = BTreeSet::new();
+        for context in self.contexts.values() {
+            if context
+                .place
+                .is_some_and(|place| place.contains(latitude, longitude))
+            {
+                here.extend(self.expanded_contexts(context.id));
+            }
+        }
+        self.ranked_actions(today)
+            .into_iter()
+            .map(|action| action.id)
+            .filter(|id| !self.tasks[id].contexts.is_disjoint(&here))
+            .collect()
+    }
+
     pub fn ranked_actions(&self, today: NaiveDate) -> Vec<RankedAction> {
         let mut ranked: Vec<_> = self
             .next_actions(today)

@@ -32,6 +32,7 @@
 			</array>
 		</dict>
 	</array>
+	<key>NSLocationWhenInUseUsageDescription</key><string>MLoCraft finds the tasks that can be done where you are.</string>
 	<key>NSRemindersFullAccessUsageDescription</key><string>MLoCraft reads your reminders to copy them to your Inbox when you ask it to.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Use Face ID to securely unlock MLoCraft and protect your tasks.</string>

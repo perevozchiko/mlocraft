@@ -250,3 +250,14 @@
 "The changes in this list will be undone on this device." = "Изменения из этого списка будут отменены на этом устройстве.";
 "NOT ACCEPTED BY THE SERVER" = "НЕ ПРИНЯТО СЕРВЕРОМ";
 "These changes are only on this device. They are sent again at every synchronization." = "Эти изменения есть только на этом устройстве. Они отправляются заново при каждой синхронизации.";
+"Nearby" = "Рядом";
+"Places" = "Места";
+"No place" = "Нет места";
+"%lld m" = "%lld м";
+"Radius" = "Радиус";
+"Remove place" = "Убрать место";
+"Use current location" = "Текущее местоположение";
+"Tap the map to choose the place." = "Нажмите на карту, чтобы выбрать место.";
+"Finding your location…" = "Определяю местоположение…";
+"MLoCraft has no access to your location. You can allow it in Settings." = "У MLoCraft нет доступа к вашему местоположению. Его можно разрешить в Настройках.";
+"Nearby, in the menu, lists the actions whose context has a place where you are." = "«Рядом» в меню показывает действия, контекст которых привязан к месту, где вы находитесь.";

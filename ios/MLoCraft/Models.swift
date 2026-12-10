@@ -276,6 +276,33 @@ struct TaskItem: Decodable, Identifiable {
 struct ContextItem: Decodable, Identifiable {
     let id: UInt64
     let name: String
+    var place: ContextPlace?
+}
+
+/// Where the tasks of a context can be done.
+struct ContextPlace: Decodable, Equatable {
+    var point: MapPoint
+    /// In meters.
+    var radius: UInt32
+
+    private enum CodingKeys: String, CodingKey { case latitude, longitude, radius }
+
+    init(point: MapPoint, radius: UInt32) {
+        self.point = point
+        self.radius = radius
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        point = MapPoint(latitude: try container.decode(Double.self, forKey: .latitude),
+                         longitude: try container.decode(Double.self, forKey: .longitude))
+        radius = try container.decode(UInt32.self, forKey: .radius)
+    }
+}
+
+struct MapPoint: Equatable, Sendable {
+    var latitude: Double
+    var longitude: Double
 }
 
 struct FlagItem: Decodable, Identifiable {

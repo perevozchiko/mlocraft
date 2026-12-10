@@ -59,6 +59,18 @@ impl Workspace {
             }
         }
 
+        for context in self.contexts.values() {
+            let before_place = before
+                .context_by_uuid(context.uuid)
+                .and_then(|context| context.place);
+            if before_place != context.place {
+                commands.push(WorkspaceCommand::SetContextPlace {
+                    context_uuid: context.uuid,
+                    place: context.place,
+                });
+            }
+        }
+
         // 2. Flags: Created & Updated
         for flag in self.flags.values() {
             if let Some(before_flag) = before.flag_by_uuid(flag.uuid) {

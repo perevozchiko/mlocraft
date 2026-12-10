@@ -3,9 +3,9 @@ use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
 use mlocraft_core::{
     ActionBlocker, ActionQueryMode, AnchorDateType, ArchiveOptions, ArchiveScope, AutomationRule,
     ContextId, Dashboard, DashboardId, DashboardPane, DependencyMode, DependencyRule, DropPosition,
-    FlagId, FormattingRule, GoalKind, InvalidDatePolicy, OperationRecord, ProjectMode, Recurrence,
-    RecurrenceEnd, RecurrenceRule, RecurrenceTrigger, SubtaskResetMode, TaskDates, TaskId,
-    TaskKind, TaskTextStyle, UndoHistory, Uuid, ViewFilter, ViewGroup, ViewId, WeekdaySet,
+    FlagId, FormattingRule, GoalKind, InvalidDatePolicy, OperationRecord, Place, ProjectMode,
+    Recurrence, RecurrenceEnd, RecurrenceRule, RecurrenceTrigger, SubtaskResetMode, TaskDates,
+    TaskId, TaskKind, TaskTextStyle, UndoHistory, Uuid, ViewFilter, ViewGroup, ViewId, WeekdaySet,
     Workspace, FILE_VERSION,
 };
 use serde::{Deserialize, Serialize};
@@ -198,6 +198,13 @@ struct ViewGroupDTO {
 struct ContextDTO<'a> {
     id: ContextId,
     name: &'a str,
+    place: Option<PlaceDTO>,
+}
+#[derive(Serialize)]
+struct PlaceDTO {
+    latitude: f64,
+    longitude: f64,
+    radius: u32,
 }
 #[derive(Serialize)]
 struct FlagDTO<'a> {

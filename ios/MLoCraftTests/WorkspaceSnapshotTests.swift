@@ -1091,6 +1091,28 @@ final class WorkspaceSnapshotTests: XCTestCase {
     }
 
     @MainActor
+    func testNearbyListsTheActionsOfContextsWithAPlace() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = WorkspaceStore(fileURL: folder.appendingPathComponent("workspace.json"))
+        let shop = try XCTUnwrap(store.createContext(name: "Shop"))
+        let id = try XCTUnwrap(store.createTask(title: "Buy milk"))
+        _ = try XCTUnwrap(store.createTask(title: "Elsewhere"))
+        let task = try XCTUnwrap(store.snapshot.byID[id])
+        XCTAssertTrue(store.update(task, title: task.title, notes: "", start: nil, due: nil, contexts: [shop], flag: task.flag))
+        let here = MapPoint(latitude: 55.751244, longitude: 37.618423)
+        XCTAssertEqual(store.nearbyActions(at: here), [])
+        let place = ContextPlace(point: here, radius: 200)
+        XCTAssertTrue(store.setPlace(place, ofContext: shop))
+        XCTAssertEqual(store.snapshot.contexts.first?.place, place)
+        XCTAssertEqual(store.nearbyActions(at: here), [id])
+        XCTAssertEqual(store.nearbyActions(at: MapPoint(latitude: 56, longitude: 37)), [])
+        XCTAssertTrue(store.setPlace(nil, ofContext: shop))
+        XCTAssertNil(store.snapshot.contexts.first?.place)
+    }
+
+    @MainActor
     func testRemindersBecomeTasksInTheInbox() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

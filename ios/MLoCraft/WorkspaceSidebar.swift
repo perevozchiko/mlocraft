@@ -99,6 +99,9 @@ struct WorkspaceSidebar: View {
 
                 if !store.snapshot.contexts.isEmpty {
                     Text("CONTEXTS").font(.caption.bold()).foregroundStyle(.gray).padding(.top, 14)
+                    if store.snapshot.contexts.contains(where: { $0.place != nil }) {
+                        sidebarButton(String(localized: "Nearby"), icon: "location", key: "nearby")
+                    }
                     ForEach(store.snapshot.contexts) { context in
                         sidebarButton(context.name, icon: "at", count: store.snapshot.count(forContext: context.id), key: "context:\(context.id)")
                     }

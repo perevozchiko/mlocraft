@@ -25,6 +25,7 @@ Updated on December 10, 2026. The references are in the [screenshot catalog](REA
 - Other apps share text and links to the Inbox through the share sheet.
 - Reminders that are not completed can be copied to the Inbox from Settings. The import is one-way and on request.
 - A task or a template can be copied with its subtasks, and its dates moved.
+- A context can have a place. Nearby, in the menu, lists the actions whose context has a place where the device is.
 - Dashboards open from the menu as a list of panes. A task can be moved between the panes that change it.
 - Clearing nullable fields (M1) is fixed, including canceling the scheduled notification after a reminder is removed.
 
@@ -35,7 +36,7 @@ Updated on December 10, 2026. The references are in the [screenshot catalog](REA
 | Groups of views | There is no gesture for reordering the groups themselves or moving views between groups. |
 | Counters for all custom views | The default mode applies; individual settings are available only for the eight main views. |
 | Full appearance parity | No check of an exact match with MLO, of text and icon overlap, or of slider haptics. |
-| Geo-contexts / Nearby | No context coordinates and no CoreLocation filter. |
+| Arrival reminders | Nearby is a list. Nothing notifies on arrival, as the app has no access to the location in the background. |
 | Several profiles | One workspace is used. App lock through LocalAuthentication already exists; there is no protection of individual profiles. |
 | Apple Watch | There is no separate target. An App Group does not share one local file between the iPhone and the watch; exchange needs a separate transport. |
 | Synchronization | Experimental custom HTTP Sync API. The settings list the changes that the server refused. Of concurrent edits to the same thing the last one stays, without asking; S3 was not implemented in this check. |

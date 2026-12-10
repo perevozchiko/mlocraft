@@ -36,6 +36,8 @@ pub enum CoreError {
     AutomationUuidNotFound(Uuid),
     #[error("formatting rule with UUID {0} does not exist")]
     FormattingRuleUuidNotFound(Uuid),
+    #[error("a place needs a latitude, a longitude and a radius of up to 100 km")]
+    InvalidPlace,
     #[error("the parent must be a project or folder")]
     ParentMustBeProject,
     #[error(

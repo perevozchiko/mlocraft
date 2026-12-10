@@ -177,6 +177,13 @@ struct SettingsSheet: View {
                     }
 
                     NavigationLink {
+                        PlacesView()
+                    } label: {
+                        Text("Places")
+                    }
+                    .accessibilityIdentifier("placesLink")
+
+                    NavigationLink {
                         FormattingRulesView()
                     } label: {
                         Text("Formatting rules")
