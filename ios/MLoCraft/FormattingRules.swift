@@ -203,7 +203,8 @@ private struct FormattingRuleEditor: View {
     }
 }
 
-private struct MinimumRow: View {
+/// A minimum that a condition may leave out.
+struct MinimumRow: View {
     let title: LocalizedStringKey
     @Binding var value: Int32?
 

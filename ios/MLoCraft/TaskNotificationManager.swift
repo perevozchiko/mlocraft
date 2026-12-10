@@ -1,5 +1,6 @@
 import Foundation
 import UserNotifications
+import AudioToolbox
 import UIKit
 
 final class TaskNotificationManager: NSObject, UNUserNotificationCenterDelegate {
@@ -32,6 +33,29 @@ final class TaskNotificationManager: NSObject, UNUserNotificationCenterDelegate 
         guard !ProcessInfo.processInfo.arguments.contains("-ui-testing") else { return }
         configure()
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+    }
+
+    /// Carries out the actions of automations that are up to the app. Changes to the
+    /// task are already made. Commands and links are for Desktop: a synced file should
+    /// not open anything on the phone by itself.
+    func carryOut(_ actions: [ExecutedAutomationAction]) {
+        guard !ProcessInfo.processInfo.arguments.contains("-ui-testing") else { return }
+        for executed in actions {
+            switch executed.action {
+            case .showNotification(let message):
+                let content = UNMutableNotificationContent()
+                content.title = executed.ruleName
+                content.body = message
+                UNUserNotificationCenter.current().add(
+                    UNNotificationRequest(identifier: "automation-\(UUID().uuidString)", content: content, trigger: nil)
+                )
+            case .playSound:
+                // The system's "complete" sound: the names are Desktop's.
+                AudioServicesPlaySystemSound(1407)
+            default:
+                break
+            }
+        }
     }
 
     func scheduleNotification(for task: TaskItem) {

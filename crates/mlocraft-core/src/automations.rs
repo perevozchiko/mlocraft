@@ -74,7 +74,7 @@ pub struct AutomationRule {
     pub actions: Vec<AutomationAction>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ExecutedAction {
     pub rule_id: AutomationRuleId,
     pub rule_name: String,

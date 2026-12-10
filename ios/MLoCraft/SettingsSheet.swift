@@ -182,6 +182,13 @@ struct SettingsSheet: View {
                         Text("Formatting rules")
                     }
                     .accessibilityIdentifier("formattingRulesLink")
+
+                    NavigationLink {
+                        AutomationsView()
+                    } label: {
+                        Text("Automations")
+                    }
+                    .accessibilityIdentifier("automationsLink")
                 }
 
                 Section("DATA & MAINTENANCE") {

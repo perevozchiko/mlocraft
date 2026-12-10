@@ -571,6 +571,20 @@ final class WorkspaceStore: ObservableObject {
         }
     }
 
+    /// Saves all the automations.
+    @discardableResult
+    func saveAutomations(_ rules: [AutomationRule]) -> Bool {
+        do {
+            let json = String(decoding: try JSONEncoder().encode(rules), as: UTF8.self)
+            return perform { handle, error in
+                json.withCString { mlocraft_set_automations(handle, $0, error) }
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+            return false
+        }
+    }
+
     @discardableResult
     func emptyTrash() -> UInt64 {
         var count: UInt64 = 0
@@ -742,7 +756,14 @@ final class WorkspaceStore: ObservableObject {
     func complete(_ task: TaskItem) -> Bool {
         let parts = today
         TaskNotificationManager.shared.cancelNotification(for: task.id)
-        return perform { mlocraft_complete($0, task.id, Int32(parts.year!), UInt32(parts.month!), UInt32(parts.day!), $1) }
+        var rawActions: UnsafeMutablePointer<CChar>?
+        defer { mlocraft_string_free(rawActions) }
+        let success = perform { mlocraft_complete_with_actions($0, task.id, Int32(parts.year!), UInt32(parts.month!), UInt32(parts.day!), &rawActions, $1) }
+        if success, let rawActions,
+           let actions = try? JSONDecoder().decode([ExecutedAutomationAction].self, from: Data(String(cString: rawActions).utf8)) {
+            TaskNotificationManager.shared.carryOut(actions)
+        }
+        return success
     }
     func star(_ task: TaskItem) { perform { mlocraft_star($0, task.id, !task.starred, $1) } }
     func trash(_ task: TaskItem) {

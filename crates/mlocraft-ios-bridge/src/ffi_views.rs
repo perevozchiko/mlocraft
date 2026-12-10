@@ -390,6 +390,47 @@ pub unsafe extern "C" fn mlocraft_complete(
         })
     })
 }
+/// Completes a task and gives the automation actions that ran, as a JSON list, so that
+/// the app can carry out those that are up to it. The caller frees the list.
+///
+/// # Safety
+/// The handle is exclusively accessed; `out_actions` is writable; error pointer is writable or null.
+#[no_mangle]
+pub unsafe extern "C" fn mlocraft_complete_with_actions(
+    handle: *mut Handle,
+    id: u64,
+    year: i32,
+    month: u32,
+    day: u32,
+    out_actions: *mut *mut c_char,
+    out_error: *mut *mut c_char,
+) -> bool {
+    guard(false, out_error, || {
+        if out_actions.is_null() {
+            error(out_error, "missing actions output");
+            return false;
+        }
+        let today = match date(year, month, day) {
+            Ok(v) => v,
+            Err(e) => {
+                error(out_error, &e);
+                return false;
+            }
+        };
+        let mut actions = String::new();
+        let saved = apply(handle, out_error, |ws| {
+            let executed = ws
+                .complete_task_with_actions(TaskId(id), today)
+                .map_err(|e| e.to_string())?;
+            actions = serde_json::to_string(&executed).map_err(|e| e.to_string())?;
+            Ok(())
+        });
+        if saved {
+            *out_actions = output(&actions);
+        }
+        saved
+    })
+}
 /// # Safety
 /// Handle is exclusively accessed and error pointer is writable or null.
 #[no_mangle]
@@ -566,6 +607,32 @@ pub unsafe extern "C" fn mlocraft_set_formatting_rules(
         };
         apply(handle, out_error, |ws| {
             ws.set_formatting_rules(rules).map_err(|e| e.to_string())
+        })
+    })
+}
+
+/// Replaces the automations with a JSON list of them. An automation with the ID 0 is new.
+///
+/// # Safety
+/// The handle is exclusively accessed; `json` is a valid UTF-8 C string; error pointer is writable or null.
+#[no_mangle]
+pub unsafe extern "C" fn mlocraft_set_automations(
+    handle: *mut Handle,
+    json: *const c_char,
+    out_error: *mut *mut c_char,
+) -> bool {
+    guard(false, out_error, || {
+        let rules: Vec<AutomationRule> = match input(json)
+            .and_then(|value| serde_json::from_str(&value).map_err(|e| e.to_string()))
+        {
+            Ok(rules) => rules,
+            Err(message) => {
+                error(out_error, &message);
+                return false;
+            }
+        };
+        apply(handle, out_error, |ws| {
+            ws.set_automation_rules(rules).map_err(|e| e.to_string())
         })
     })
 }

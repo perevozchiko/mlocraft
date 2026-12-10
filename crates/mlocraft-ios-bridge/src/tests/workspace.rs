@@ -448,6 +448,65 @@ fn reordering_or_renaming_views_preserves_hidden_filter_and_hotkey() {
 }
 
 #[test]
+fn automations_are_edited_as_a_list_and_run_when_a_task_is_completed() {
+    let path = std::env::temp_dir().join(format!("mlocraft-autom-{}.json", Uuid::new_v4()));
+    let mut workspace = Workspace::new();
+    let id = workspace
+        .create_task(None, TaskKind::Task, "Call Anna")
+        .unwrap();
+    workspace.save_json(&path).unwrap();
+    let mut handle = Handle {
+        path: path.clone(),
+        workspace,
+        history: UndoHistory::default(),
+    };
+    let mut error = std::ptr::null_mut();
+    let rules = serde_json::json!([
+        {"id": 0, "name": "Praise", "enabled": true, "event": "task_completed",
+         "condition": {"title_contains": "call"}, "actions": [
+            {"set_starred": {"starred": true}},
+            {"set_flag": {}},
+            {"show_notification": {"message": "Done: {title}"}},
+            {"execute_command": {"command": "say hi"}}
+        ]},
+        {"id": 0, "name": "Off", "enabled": false, "event": "task_completed", "actions": []}
+    ]);
+    let json = CString::new(rules.to_string()).unwrap();
+    assert!(unsafe { mlocraft_set_automations(&mut handle, json.as_ptr(), &mut error) });
+    let mut saved: Vec<_> = handle.workspace.automations.values().cloned().collect();
+    assert_eq!(saved.len(), 2);
+    assert!(saved[0].enabled && !saved[1].enabled);
+    assert_eq!(saved[0].actions.len(), 4);
+
+    let mut actions = std::ptr::null_mut();
+    assert!(unsafe {
+        mlocraft_complete_with_actions(&mut handle, id.0, 2026, 3, 1, &mut actions, &mut error)
+    });
+    let executed: serde_json::Value =
+        serde_json::from_str(unsafe { CStr::from_ptr(actions) }.to_str().unwrap()).unwrap();
+    unsafe { mlocraft_string_free(actions) };
+    assert_eq!(executed.as_array().unwrap().len(), 4);
+    assert_eq!(
+        executed[2]["action"],
+        serde_json::json!({"show_notification": {"message": "Done: Call Anna"}})
+    );
+    assert!(handle.workspace.tasks[&id].starred);
+
+    // Leaving a rule out removes it; a wrong list changes nothing.
+    saved.remove(0);
+    let json = CString::new(serde_json::to_string(&saved).unwrap()).unwrap();
+    assert!(unsafe { mlocraft_set_automations(&mut handle, json.as_ptr(), &mut error) });
+    assert_eq!(handle.workspace.automations.len(), 1);
+    saved[0].id = mlocraft_core::AutomationRuleId(99);
+    let json = CString::new(serde_json::to_string(&saved).unwrap()).unwrap();
+    assert!(!unsafe { mlocraft_set_automations(&mut handle, json.as_ptr(), &mut error) });
+    assert_eq!(handle.workspace.automations.len(), 1);
+    unsafe { mlocraft_string_free(error) };
+    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_file(path.with_extension("json.bak"));
+}
+
+#[test]
 fn formatting_rules_are_edited_as_a_list_and_style_the_tasks() {
     let path = std::env::temp_dir().join(format!("mlocraft-format-{}.json", Uuid::new_v4()));
     let mut workspace = Workspace::new();

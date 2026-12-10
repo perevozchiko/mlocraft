@@ -66,6 +66,35 @@ impl Workspace {
         Ok(())
     }
 
+    /// Replaces all the rules. A rule with the ID 0 is new; the others must exist.
+    /// Rules that are left out are removed.
+    pub fn set_automation_rules(&mut self, rules: Vec<AutomationRule>) -> Result<(), CoreError> {
+        let mut proposed = self.clone();
+        let mut result = BTreeMap::new();
+        for mut rule in rules {
+            if rule.id == AutomationRuleId(0) {
+                let id = proposed.add_automation_rule(
+                    rule.name,
+                    rule.event,
+                    rule.condition,
+                    rule.actions,
+                )?;
+                let added = proposed.automation_rule_mut(id)?;
+                added.enabled = rule.enabled;
+                result.insert(id, added.clone());
+                continue;
+            }
+            rule.uuid = self.automation_rule(rule.id)?.uuid;
+            rule.name = nonempty(rule.name)?;
+            if result.insert(rule.id, rule).is_some() {
+                return Err(CoreError::CorruptData("an automation is repeated".into()));
+            }
+        }
+        proposed.automations = result;
+        *self = proposed;
+        Ok(())
+    }
+
     pub fn remove_automation_rule(&mut self, id: AutomationRuleId) -> Result<(), CoreError> {
         if self.automations.remove(&id).is_some() {
             Ok(())

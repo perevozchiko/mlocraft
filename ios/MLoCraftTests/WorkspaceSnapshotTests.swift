@@ -1068,6 +1068,33 @@ final class WorkspaceSnapshotTests: XCTestCase {
     }
 
     @MainActor
+    func testAutomationsKeepEveryActionAndRunOnCompletion() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = WorkspaceStore(fileURL: folder.appendingPathComponent("workspace.json"))
+        let id = try XCTUnwrap(store.createTask(title: "Call Anna"))
+        var rule = AutomationRule()
+        rule.name = "Calls"
+        rule.condition.titleContains = "call"
+        rule.actions = [
+            .setStarred(starred: true), .setFlag(flag: nil), .showNotification(message: "{title}"),
+            .playSound(soundName: "Chime"), .openURL(url: "https://example.com"), .executeCommand(command: "true"),
+        ]
+
+        XCTAssertTrue(store.saveAutomations([rule]))
+        let saved = try XCTUnwrap(store.snapshot.automations?.first)
+        XCTAssertNotEqual(saved.id, 0)
+        XCTAssertEqual(saved.actions, rule.actions)
+        XCTAssertEqual(saved.condition, rule.condition)
+        let task = try XCTUnwrap(store.snapshot.byID[id])
+        XCTAssertTrue(store.complete(task))
+        XCTAssertEqual(store.snapshot.byID[id]?.starred, true)
+        XCTAssertTrue(store.saveAutomations([]))
+        XCTAssertEqual(store.snapshot.automations, [])
+    }
+
+    @MainActor
     func testFormattingRulesStyleTheTasksTheyMatch() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

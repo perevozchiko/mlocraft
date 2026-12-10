@@ -46,6 +46,7 @@
 		C2000000000000000000002D /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000002D /* PrivacyInfo.xcprivacy */; };
 		A2000000000000000000002E /* SavedViewEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000002E /* SavedViewEditor.swift */; };
 		A2000000000000000000002F /* FormattingRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000002F /* FormattingRules.swift */; };
+		A20000000000000000000030 /* Automations.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000030 /* Automations.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -124,6 +125,7 @@
 		A1000000000000000000002D /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		A1000000000000000000002E /* SavedViewEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedViewEditor.swift; sourceTree = "<group>"; };
 		A1000000000000000000002F /* FormattingRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormattingRules.swift; sourceTree = "<group>"; };
+		A10000000000000000000030 /* Automations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Automations.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -189,6 +191,7 @@
 				A1000000000000000000002D /* PrivacyInfo.xcprivacy */,
 				A1000000000000000000002E /* SavedViewEditor.swift */,
 				A1000000000000000000002F /* FormattingRules.swift */,
+				A10000000000000000000030 /* Automations.swift */,
 			);
 			path = MLoCraft;
 			sourceTree = "<group>";
@@ -410,6 +413,7 @@
 				A20000000000000000000013 /* SyncClient.swift in Sources */,
 				A2000000000000000000002E /* SavedViewEditor.swift in Sources */,
 				A2000000000000000000002F /* FormattingRules.swift in Sources */,
+				A20000000000000000000030 /* Automations.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

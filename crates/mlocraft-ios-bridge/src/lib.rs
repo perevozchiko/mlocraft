@@ -1,11 +1,11 @@
 //! C ABI for the serial Swift workspace store. Caller frees strings with `mlocraft_string_free`.
 use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
 use mlocraft_core::{
-    ActionBlocker, ActionQueryMode, ArchiveOptions, ArchiveScope, ContextId, DependencyMode,
-    DependencyRule, DropPosition, FlagId, FormattingRule, GoalKind, InvalidDatePolicy,
-    OperationRecord, ProjectMode, Recurrence, RecurrenceEnd, RecurrenceRule, RecurrenceTrigger,
-    SubtaskResetMode, TaskDates, TaskId, TaskKind, TaskTextStyle, UndoHistory, Uuid, ViewFilter,
-    ViewGroup, ViewId, WeekdaySet, Workspace, FILE_VERSION,
+    ActionBlocker, ActionQueryMode, ArchiveOptions, ArchiveScope, AutomationRule, ContextId,
+    DependencyMode, DependencyRule, DropPosition, FlagId, FormattingRule, GoalKind,
+    InvalidDatePolicy, OperationRecord, ProjectMode, Recurrence, RecurrenceEnd, RecurrenceRule,
+    RecurrenceTrigger, SubtaskResetMode, TaskDates, TaskId, TaskKind, TaskTextStyle, UndoHistory,
+    Uuid, ViewFilter, ViewGroup, ViewId, WeekdaySet, Workspace, FILE_VERSION,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -215,6 +215,7 @@ struct Snapshot<'a> {
     pending_reviews: Vec<TaskId>,
     views: Vec<ViewDTO<'a>>,
     formatting_rules: &'a [FormattingRule],
+    automations: Vec<&'a AutomationRule>,
     contexts: Vec<ContextDTO<'a>>,
     flags: Vec<FlagDTO<'a>>,
 }

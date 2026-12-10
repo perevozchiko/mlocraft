@@ -332,6 +332,73 @@ struct FormattingRule: Codable, Equatable, Identifiable {
     var style = TaskTextStyle()
 }
 
+/// The core's `AutomationCondition`. Parts that are nil match every task.
+struct AutomationCondition: Codable, Equatable {
+    var isProject: Bool?
+    var hasContext: UInt64?
+    var hasFlag: UInt64?
+    var minImportance: Int32?
+    var minUrgency: Int32?
+    var titleContains: String?
+
+    enum CodingKeys: String, CodingKey {
+        case isProject = "is_project"
+        case hasContext = "has_context"
+        case hasFlag = "has_flag"
+        case minImportance = "min_importance"
+        case minUrgency = "min_urgency"
+        case titleContains = "title_contains"
+    }
+}
+
+/// The core's `AutomationAction`, in the same JSON form.
+enum AutomationAction: Codable, Equatable {
+    case playSound(soundName: String)
+    case showNotification(message: String)
+    case openURL(url: String)
+    case executeCommand(command: String)
+    case setFlag(flag: UInt64?)
+    case addContext(context: UInt64)
+    case removeContext(context: UInt64)
+    case setStarred(starred: Bool)
+
+    enum CodingKeys: String, CodingKey {
+        case playSound = "play_sound"
+        case showNotification = "show_notification"
+        case openURL = "open_url"
+        case executeCommand = "execute_command"
+        case setFlag = "set_flag"
+        case addContext = "add_context"
+        case removeContext = "remove_context"
+        case setStarred = "set_starred"
+    }
+
+    enum PlaySoundCodingKeys: String, CodingKey {
+        case soundName = "sound_name"
+    }
+}
+
+/// The core's `AutomationRule`. The ID 0 is a rule that is not saved yet.
+struct AutomationRule: Codable, Equatable, Identifiable {
+    var id: UInt64 = 0
+    var name = ""
+    var enabled = true
+    var event = "task_completed"
+    var condition = AutomationCondition()
+    var actions: [AutomationAction] = []
+}
+
+/// An action that an automation ran.
+struct ExecutedAutomationAction: Decodable, Equatable {
+    let action: AutomationAction
+    let ruleName: String
+
+    enum CodingKeys: String, CodingKey {
+        case action
+        case ruleName = "rule_name"
+    }
+}
+
 /// The core's `ViewFilter`. Choices are the core's JSON names.
 struct ViewFilter: Codable, Equatable {
     var statuses: [String]?
@@ -468,12 +535,14 @@ struct WorkspaceSnapshot: Decodable {
     let contexts: [ContextItem]
     let flags: [FlagItem]
     var formattingRules: [FormattingRule]? = nil
+    var automations: [AutomationRule]? = nil
     enum CodingKeys: String, CodingKey {
         case tasks, roots, inbox, views, contexts, flags
         case inboxTasks = "inbox_tasks"
         case activeActions = "active_actions"
         case pendingReviews = "pending_reviews"
         case formattingRules = "formatting_rules"
+        case automations
     }
     static let empty = WorkspaceSnapshot(tasks: [], roots: [], inbox: nil, inboxTasks: [], activeActions: [], pendingReviews: nil, views: [], contexts: [], flags: [])
     var byID: [UInt64: TaskItem] { Dictionary(uniqueKeysWithValues: tasks.map { ($0.id, $0) }) }

@@ -178,6 +178,7 @@ pub unsafe extern "C" fn mlocraft_snapshot(
                 pending_reviews: ws.pending_reviews(today),
                 views: views?,
                 formatting_rules: ws.formatting_rules(),
+                automations: ws.automations.values().collect(),
                 contexts: ws
                     .contexts
                     .values()
