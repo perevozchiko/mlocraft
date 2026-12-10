@@ -9,6 +9,27 @@ pub struct OperationRecord {
     pub command: WorkspaceCommand,
 }
 
+/// The parts of a saved view that its filter cannot carry to another device.
+///
+/// Context and flag IDs differ between devices, so a synced filter leaves them out
+/// and they travel here as UUIDs. Operations recorded before this existed have no
+/// details, and their filters hold the IDs of the device that recorded them.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ViewDetails {
+    #[serde(default)]
+    pub contexts: BTreeSet<Uuid>,
+    #[serde(default)]
+    pub flag: Option<Uuid>,
+    #[serde(default)]
+    pub flags: BTreeSet<Uuid>,
+    #[serde(default)]
+    pub group: Option<String>,
+    #[serde(default)]
+    pub order: i32,
+    #[serde(default)]
+    pub hotkey: Option<String>,
+}
+
 /// A pulled operation that could not be applied to this workspace.
 #[derive(Debug)]
 pub struct SkippedOperation {
@@ -199,11 +220,15 @@ pub enum WorkspaceCommand {
         view_uuid: Uuid,
         name: String,
         filter: ViewFilter,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        details: Option<ViewDetails>,
     },
     UpdateSavedView {
         view_uuid: Uuid,
         name: Option<String>,
         filter: Option<ViewFilter>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        details: Option<ViewDetails>,
     },
     DeleteSavedView {
         view_uuid: Uuid,

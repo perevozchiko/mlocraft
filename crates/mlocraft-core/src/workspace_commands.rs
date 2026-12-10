@@ -704,16 +704,27 @@ impl Workspace {
                 view_uuid,
                 name,
                 filter,
+                details,
             } => {
                 if self.view_id_by_uuid(*view_uuid).is_some() {
                     return Ok(());
                 }
-                self.create_saved_view_with_uuid(*view_uuid, name.clone(), filter.clone())?;
+                let filter = self.view_filter_from_sync(filter, details.as_ref());
+                let details = details.clone().unwrap_or_default();
+                self.create_saved_view_with_uuid_full(
+                    *view_uuid,
+                    name.clone(),
+                    filter,
+                    details.group,
+                    details.order,
+                    details.hotkey,
+                )?;
             }
             WorkspaceCommand::UpdateSavedView {
                 view_uuid,
                 name,
                 filter,
+                details,
             } => {
                 let id = match self.view_id_by_uuid(*view_uuid) {
                     Some(id) => id,
@@ -725,15 +736,26 @@ impl Workspace {
                         }
                     }
                 };
-                if let (Some(n), Some(f)) = (name, filter) {
-                    self.update_saved_view(id, n.clone(), f.clone())?;
-                } else if let Some(n) = name {
-                    let f = self.views.get(&id).unwrap().filter.clone();
-                    self.update_saved_view(id, n.clone(), f)?;
-                } else if let Some(f) = filter {
-                    let n = self.views.get(&id).unwrap().name.clone();
-                    self.update_saved_view(id, n, f.clone())?;
+                let mut view = self.views[&id].clone();
+                if let Some(name) = name {
+                    view.name = name.clone();
                 }
+                if let Some(filter) = filter {
+                    view.filter = self.view_filter_from_sync(filter, details.as_ref());
+                }
+                if let Some(details) = details.clone() {
+                    view.group = details.group;
+                    view.order = details.order;
+                    view.hotkey = details.hotkey;
+                }
+                self.update_saved_view_full(
+                    id,
+                    view.name,
+                    view.filter,
+                    view.group,
+                    view.order,
+                    view.hotkey,
+                )?;
             }
             WorkspaceCommand::DeleteSavedView { view_uuid } => {
                 let id = match self.view_id_by_uuid(*view_uuid) {

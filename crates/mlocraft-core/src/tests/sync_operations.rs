@@ -348,6 +348,86 @@ fn diff_replay_creates_referenced_entities_before_assignments() {
 }
 
 #[test]
+fn a_saved_view_keeps_its_contexts_flags_and_place_on_another_device() {
+    let mut source = Workspace::new();
+    // The other device numbers its contexts and flags differently.
+    let mut replica = Workspace::new();
+    replica.create_context("Local").unwrap();
+    replica.create_flag("Local", FlagColor::default()).unwrap();
+
+    let before = source.clone();
+    let home = source.create_context("Home").unwrap();
+    let red = source.create_flag("Red", FlagColor::default()).unwrap();
+    let filter = ViewFilter {
+        contexts: [home].into(),
+        flag: Some(red),
+        flags: [red].into(),
+        ..Default::default()
+    };
+    let view = source
+        .create_saved_view_full("Home", filter.clone(), Some("Mine".into()), 3, None)
+        .unwrap();
+    for operation in source.record_diff_operations(&before) {
+        replica.apply_remote_operation(&operation).unwrap();
+    }
+    let uuid = source.views[&view].uuid;
+    let home_there = replica
+        .context_id_by_uuid(source.contexts[&home].uuid)
+        .unwrap();
+    let red_there = replica.flag_id_by_uuid(source.flags[&red].uuid).unwrap();
+    assert_ne!((home_there, red_there), (home, red));
+    let copy = replica.view_by_uuid(uuid).unwrap();
+    assert_eq!(copy.filter.contexts, [home_there].into());
+    assert_eq!(copy.filter.flag, Some(red_there));
+    assert_eq!(copy.filter.flags, [red_there].into());
+    assert_eq!((copy.group.as_deref(), copy.order), (Some("Mine"), 3));
+
+    // Moving the view to another group is an edit as well.
+    let before = source.clone();
+    source
+        .update_saved_view_full(view, "Home", filter, Some("Other".into()), 4, None)
+        .unwrap();
+    let operations = source.record_diff_operations(&before);
+    assert_eq!(operations.len(), 1);
+    replica.apply_remote_operation(&operations[0]).unwrap();
+    let copy = replica.view_by_uuid(uuid).unwrap();
+    assert_eq!((copy.group.as_deref(), copy.order), (Some("Other"), 4));
+    assert_eq!(copy.filter.contexts, [home_there].into());
+    replica.validate().unwrap();
+}
+
+#[test]
+fn a_saved_view_from_an_older_version_applies_without_unknown_ids() {
+    let mut replica = Workspace::new();
+    let uuid = Uuid::new_v4();
+    let mut operation = serde_json::to_value(OperationRecord {
+        op_id: Uuid::new_v4(),
+        device_id: Uuid::new_v4(),
+        timestamp: chrono::Utc::now().naive_utc(),
+        lamport_clock: 1,
+        command: WorkspaceCommand::CreateSavedView {
+            view_uuid: uuid,
+            name: "Old".into(),
+            filter: ViewFilter {
+                contexts: [ContextId(40)].into(),
+                flag: Some(FlagId(41)),
+                flags: [FlagId(41)].into(),
+                ..Default::default()
+            },
+            details: None,
+        },
+    })
+    .unwrap();
+    assert!(!operation.to_string().contains("details"));
+    let operation: OperationRecord = serde_json::from_value(operation.take()).unwrap();
+    replica.apply_remote_operation(&operation).unwrap();
+    assert_eq!(
+        replica.view_by_uuid(uuid).unwrap().filter,
+        ViewFilter::default()
+    );
+}
+
+#[test]
 fn a_failing_pulled_operation_is_skipped_and_the_rest_apply() {
     let mut replica = Workspace::new();
     let local_inbox = replica.ensure_inbox();

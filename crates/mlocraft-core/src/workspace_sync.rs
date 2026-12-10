@@ -199,6 +199,55 @@ impl Workspace {
         self.views.values().find(|v| v.uuid == uuid).map(|v| v.id)
     }
 
+    /// The filter and details that record `view` for other devices.
+    pub(super) fn view_to_sync(&self, view: &SavedView) -> (ViewFilter, ViewDetails) {
+        let mut filter = view.filter.clone();
+        let flag_uuid = |id: &FlagId| self.flags.get(id).map(|flag| flag.uuid);
+        let details = ViewDetails {
+            contexts: std::mem::take(&mut filter.contexts)
+                .iter()
+                .filter_map(|id| self.contexts.get(id).map(|context| context.uuid))
+                .collect(),
+            flag: filter.flag.take().as_ref().and_then(flag_uuid),
+            flags: std::mem::take(&mut filter.flags)
+                .iter()
+                .filter_map(flag_uuid)
+                .collect(),
+            group: view.group.clone(),
+            order: view.order,
+            hotkey: view.hotkey.clone(),
+        };
+        (filter, details)
+    }
+
+    /// The filter of a received view with this device's context and flag IDs. Contexts
+    /// and flags that no longer exist are left out.
+    pub(super) fn view_filter_from_sync(
+        &self,
+        filter: &ViewFilter,
+        details: Option<&ViewDetails>,
+    ) -> ViewFilter {
+        let mut filter = filter.clone();
+        if let Some(details) = details {
+            filter.contexts = details
+                .contexts
+                .iter()
+                .filter_map(|uuid| self.context_id_by_uuid(*uuid))
+                .collect();
+            filter.flag = details.flag.and_then(|uuid| self.flag_id_by_uuid(uuid));
+            filter.flags = details
+                .flags
+                .iter()
+                .filter_map(|uuid| self.flag_id_by_uuid(*uuid))
+                .collect();
+        } else {
+            filter.contexts.retain(|id| self.contexts.contains_key(id));
+            filter.flag = filter.flag.filter(|id| self.flags.contains_key(id));
+            filter.flags.retain(|id| self.flags.contains_key(id));
+        }
+        filter
+    }
+
     pub fn dashboard_by_uuid(&self, uuid: Uuid) -> Option<&Dashboard> {
         self.dashboards.values().find(|d| d.uuid == uuid)
     }

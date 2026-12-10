@@ -443,18 +443,22 @@ impl Workspace {
         // 7. Views: Created, Updated, Deleted
         for view in self.views.values() {
             if let Some(before_view) = before.view_by_uuid(view.uuid) {
-                if before_view.name != view.name || before_view.filter != view.filter {
+                if before_view != view {
+                    let (filter, details) = self.view_to_sync(view);
                     commands.push(WorkspaceCommand::UpdateSavedView {
                         view_uuid: view.uuid,
                         name: Some(view.name.clone()),
-                        filter: Some(view.filter.clone()),
+                        filter: Some(filter),
+                        details: Some(details),
                     });
                 }
             } else {
+                let (filter, details) = self.view_to_sync(view);
                 commands.push(WorkspaceCommand::CreateSavedView {
                     view_uuid: view.uuid,
                     name: view.name.clone(),
-                    filter: view.filter.clone(),
+                    filter,
+                    details: Some(details),
                 });
             }
         }
