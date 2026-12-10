@@ -7,11 +7,11 @@ on:
 permissions:
   contents: read
 
-# A newer push to a branch replaces the run of the previous one: macOS machines
-# are scarce. Every commit of main is checked.
+# macOS machines are scarce: of the pushes to a branch that wait for a running check,
+# only the newest is checked. Every commit of main is.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   test:
