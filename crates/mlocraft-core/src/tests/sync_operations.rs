@@ -829,3 +829,100 @@ fn defaults_are_the_same_on_every_device_and_are_not_sent() {
     assert_eq!(send(&mut source, &before, &mut replica), 1);
     assert_eq!(replica.dashboards.len(), 3);
 }
+
+/// A server that accepts every operation, in the order of the pushes.
+#[derive(Default)]
+struct OperationLog(Vec<OperationRecord>);
+
+impl OperationLog {
+    fn push(&mut self, device: &mut Workspace) {
+        let operations = device.drain_pending_operations();
+        self.0.extend(operations);
+    }
+
+    fn pull(&self, device: &mut Workspace) {
+        let cursor = device.server_cursor() as usize;
+        let skipped = device.apply_remote_operations(&self.0[cursor..]);
+        assert!(skipped.is_empty());
+        device.set_server_cursor(self.0.len() as u64);
+        device.forget_pulled_operation_ids();
+        device.validate().unwrap();
+    }
+}
+
+fn edit(device: &mut Workspace, change: impl FnOnce(&mut Workspace)) {
+    let before = device.clone();
+    change(device);
+    device.record_diff_operations(&before);
+}
+
+#[test]
+fn concurrent_edits_end_the_same_on_every_device() {
+    let mut first = Workspace::new();
+    let task = first.create_task(None, TaskKind::Task, "Task").unwrap();
+    first.ensure_v2_migration();
+    let mut second = first.clone();
+    second.set_device_id(Uuid::new_v4());
+    let mut server = OperationLog::default();
+
+    edit(&mut first, |ws| ws.set_title(task, "First").unwrap());
+    edit(&mut second, |ws| {
+        ws.set_title(task, "Second").unwrap();
+        ws.set_starred(task, true).unwrap();
+    });
+    server.push(&mut first);
+    server.push(&mut second);
+    // The second device has edited the task again before the pull.
+    edit(&mut second, |ws| ws.set_notes(task, "Later").unwrap());
+    edit(&mut first, |ws| ws.set_notes(task, "Earlier").unwrap());
+    server.push(&mut first);
+    server.pull(&mut second);
+    server.pull(&mut first);
+    // The last edit the server got stays, and a queued one comes after all of them.
+    for device in [&first, &second] {
+        assert_eq!(device.tasks[&task].title, "Second");
+        assert!(device.tasks[&task].starred);
+    }
+    assert_eq!(second.tasks[&task].notes, "Later");
+    assert_eq!(second.pending_operations().len(), 1);
+    server.push(&mut second);
+    server.pull(&mut second);
+    server.pull(&mut first);
+    assert_eq!(first.tasks[&task], second.tasks[&task]);
+    assert_eq!(first.tasks[&task].notes, "Later");
+}
+
+#[test]
+fn pulling_its_own_changes_leaves_a_device_as_it_was() {
+    let mut device = Workspace::new();
+    let mut server = OperationLog::default();
+    edit(&mut device, |ws| {
+        let inbox = ws.ensure_inbox();
+        let project = ws.create_task(None, TaskKind::Project, "Project").unwrap();
+        for title in ["A", "B", "C"] {
+            ws.create_task(Some(project), TaskKind::Task, title)
+                .unwrap();
+        }
+        ws.create_task(Some(inbox), TaskKind::Task, "Loose")
+            .unwrap();
+        ws.create_context("Home").unwrap();
+    });
+    let project = device.roots[1];
+    edit(&mut device, |ws| {
+        let last = ws.tasks[&project].children[2];
+        ws.move_task(last, Some(project), 0).unwrap();
+        ws.set_title(last, "Edited").unwrap();
+    });
+    server.push(&mut device);
+    edit(&mut device, |ws| {
+        let first = ws.tasks[&project].children[0];
+        ws.remove_task(first).unwrap();
+        ws.set_title(project, "Renamed").unwrap();
+    });
+    let before = device.clone();
+    server.pull(&mut device);
+    assert_eq!(device.tasks, before.tasks);
+    assert_eq!(device.roots, before.roots);
+    assert_eq!(device.contexts, before.contexts);
+    assert_eq!(device.pending_operations(), before.pending_operations());
+}

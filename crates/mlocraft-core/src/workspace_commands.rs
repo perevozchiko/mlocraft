@@ -8,10 +8,22 @@ impl Workspace {
     /// page again and fail on it forever. Each failing operation is skipped,
     /// leaving the workspace as it was before it, and is marked as applied so a
     /// repeated pull does not try it again. The workspace stays valid.
+    ///
+    /// Of edits to the same thing the one that the server got last stays. This
+    /// device's own pulled operations are therefore carried out again in their
+    /// place among the others, and the queued ones after all of them.
     pub fn apply_remote_operations(&mut self, ops: &[OperationRecord]) -> Vec<SkippedOperation> {
+        if ops.is_empty() {
+            return Vec::new();
+        }
+        let queued = self.sync_state.pending_operations.clone();
+
         // Usual case: every operation applies. Try the whole page on one copy.
         let mut all = self.clone();
-        if ops.iter().all(|op| all.apply_remote_operation(op).is_ok()) && all.validate().is_ok() {
+        if ops.iter().all(|op| all.apply_pulled_operation(op).is_ok())
+            && queued.iter().all(|op| all.repeat_operation(op).is_ok())
+            && all.validate().is_ok()
+        {
             *self = all;
             return Vec::new();
         }
@@ -19,22 +31,52 @@ impl Workspace {
         // Some operation fails: apply one at a time and skip the failing ones.
         let mut skipped = Vec::new();
         for op in ops {
+            let is_new = !self.is_operation_applied(&op.op_id);
             let mut candidate = self.clone();
             match candidate
-                .apply_remote_operation(op)
+                .apply_pulled_operation(op)
                 .and_then(|_| candidate.validate())
             {
                 Ok(()) => *self = candidate,
-                Err(error) => {
+                Err(error) if is_new => {
                     self.sync_state.applied_operation_ids.insert(op.op_id);
                     skipped.push(SkippedOperation {
                         op_id: op.op_id,
                         error,
                     });
                 }
+                // It is in effect already.
+                Err(_) => {}
+            }
+        }
+        for op in &queued {
+            let mut candidate = self.clone();
+            if candidate
+                .repeat_operation(op)
+                .and_then(|_| candidate.validate())
+                .is_ok()
+            {
+                *self = candidate;
             }
         }
         skipped
+    }
+
+    fn apply_pulled_operation(&mut self, op: &OperationRecord) -> Result<(), CoreError> {
+        let is_own = op.device_id == self.sync_state.device_id;
+        if !self.apply_remote_operation(op)? && is_own {
+            self.repeat_operation(op)?;
+        }
+        Ok(())
+    }
+
+    /// Carries out an operation that has been applied before.
+    fn repeat_operation(&mut self, op: &OperationRecord) -> Result<(), CoreError> {
+        match op.command {
+            // It would complete the next occurrence of a recurring task.
+            WorkspaceCommand::CompleteTask { .. } => Ok(()),
+            _ => self.execute_command_internal(&op.command, true),
+        }
     }
 
     /// Applies a remote operation from another device or server, enforcing idempotency.

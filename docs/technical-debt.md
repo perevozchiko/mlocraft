@@ -154,6 +154,8 @@ A code review of the sync server, the core sync logic, the iOS bridge and both s
 | R10 | One server-wide push lock | Resolved | One lock per workspace |
 | R11 | A synced view carries the context and flag IDs of the device that saved it, so it filters by other ones elsewhere or fails to apply; its group, order and hotkey are not synced | Resolved (2026-12-10) | `ViewDetails` carries them by UUID |
 | R12 | Dashboards, automations and formatting rules are not synced: `record_diff_operations` never emits the commands of the first two, and formatting rules have none | Resolved (2026-12-10) | Their commands carry what they refer to by UUID in `EntityLinks`. Update the server and every device together: earlier versions cannot read the new commands. One made before this version that other devices do not have stays on its device |
+| R13 | Two devices that edit the same thing at the same time end up different: a device skips its own pulled operations, so an earlier edit of another device overwrites its later one, only there | Resolved (2026-12-10) | A pull carries out the device's own operations again in the server's order, then the queued ones |
+| R14 | A task's text tags, time required and "hide in actions" are not synced: no command carries them, and a synced copy loses them | Open | Before synchronization is released |
 
 The iOS unit tests passed on the iPhone 17 simulator (iOS 27.0) after R1–R10: 36 passed and 2 skipped out of 38. The R1 sync test needs the Keychain, so it skips in an unsigned build. It passed in a build signed for local runs (`CODE_SIGN_IDENTITY=-`). The other skipped test needs notification permission on the simulator. The R8 Docker image was not rebuilt.
 
