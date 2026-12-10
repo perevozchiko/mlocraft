@@ -104,14 +104,25 @@ jobs:
         run: cargo +1.99.0 test -p mlocraft-server --test sync_api_tests --locked
 
   ios:
-    runs-on: macos-26
-    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        # GitHub often has no free Apple silicon machine.
+        include:
+          - os: macos-26
+            arch: arm64
+            target: aarch64-apple-ios-sim
+          - os: macos-26-intel
+            arch: x86_64
+            target: x86_64-apple-ios
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v6
       - name: Install pinned Rust toolchain
         run: |
           rustup toolchain install 1.99.0 --profile minimal
-          rustup target add aarch64-apple-ios-sim --toolchain 1.99.0
+          rustup target add ${{ matrix.target }} --toolchain 1.99.0
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
       # The Xcode build phase runs Cargo offline.
@@ -119,7 +130,14 @@ jobs:
         run: cargo +1.99.0 fetch --locked
       - name: Choose an iPhone simulator
         run: |
-          udid="$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS-")) | .value[] | select(.name | startswith("iPhone"))] | last | .udid // empty')"
+          # The newest iOS, on the model the tests are written on where there is one.
+          udid="$(xcrun simctl list devices available -j | jq -r '
+            [.devices | to_entries[]
+              | select(.key | contains("iOS-"))
+              | {version: [.key | scan("[0-9]+") | tonumber], phones: [.value[] | select(.name | startswith("iPhone"))]}
+              | select(.phones != [])]
+            | sort_by(.version) | last | .phones
+            | (map(select(.name == "iPhone 17")) + .) | first | .udid // empty')"
           test -n "$udid"
           echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
       - name: Build the app and run the unit and UI tests
@@ -128,7 +146,7 @@ jobs:
           xcodebuild -project ios/MLoCraft.xcodeproj -scheme MLoCraft \
             -destination "platform=iOS Simulator,id=$SIMULATOR" \
             -derivedDataPath "$RUNNER_TEMP/derived" -resultBundlePath "$RUNNER_TEMP/ios.xcresult" \
-            -parallel-testing-enabled NO ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO \
+            -parallel-testing-enabled NO ARCHS=${{ matrix.arch }} ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO \
             test > "$RUNNER_TEMP/ios.log" 2>&1 || status=$?
           grep -E '^Test Case .*(passed|failed|skipped)|Executed ' "$RUNNER_TEMP/ios.log" || true
           if [ "$status" -ne 0 ]; then
@@ -141,6 +159,6 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: ios-test-results
+          name: ios-test-results-${{ matrix.os }}
           path: ${{ runner.temp }}/ios.xcresult
           if-no-files-found: ignore
