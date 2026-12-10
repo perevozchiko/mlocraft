@@ -357,9 +357,13 @@ struct ContentView: View {
                 let id = UInt64(selectedSection.dropFirst("flag:".count)) ?? 0
                 return store.snapshot.flags.first(where: { $0.id == id })?.name ?? String(localized: "Flag")
             } else {
-                return store.snapshot.views.first(where: { "view:\($0.id)" == selectedSection })?.name ?? String(localized: "All Tasks")
+                return selectedSavedView?.name ?? String(localized: "All Tasks")
             }
         }
+    }
+
+    private var selectedSavedView: SavedView? {
+        store.snapshot.views.first { "view:\($0.id)" == selectedSection }
     }
 
     private var currentSearchScopes: SearchScopes {
@@ -375,7 +379,7 @@ struct ContentView: View {
         let base = activeRows
         let now = Date()
         let filteredBase: [TaskRow]
-        if eyeFilter != .future {
+        if eyeFilter != .future, selectedSavedView?.filter?.selectsStartDates != true {
             // Hide future tasks (where start date is strictly in the future)
             filteredBase = base.filter { row in
                 if row.task.actionBlockers?.contains("start_date") == true { return false }
@@ -526,8 +530,9 @@ struct ContentView: View {
                 let ids = snapshot.tasks.filter { !$0.deleted && $0.status == .active && $0.flag == id }.map(\.id)
                 return snapshot.rows(in: ids, expandingChildren: false, search: searchText, scopes: scopes)
             } else {
-                let ids = snapshot.views.first(where: { "view:\($0.id)" == selectedSection })?.taskIDs ?? []
-                return snapshot.rows(in: ids, expandingChildren: false, search: searchText, scopes: scopes)
+                guard let view = selectedSavedView else { return [] }
+                return snapshot.rows(for: view, includeCompleted: eyeFilter == .completed, collapsed: collapsed,
+                                     search: searchText, scopes: scopes)
             }
         }
     }
@@ -640,7 +645,15 @@ struct ContentView: View {
                         Text(searchText.isEmpty ? "No tasks in this view" : "No matching tasks")
                             .foregroundStyle(.secondary)
                     }
+                    let groupHeaders = TaskRow.groupHeaders(rows)
                     ForEach(rows) { row in
+                        if let title = groupHeaders[row.id] {
+                            Text(title)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .accessibilityAddTraits(.isHeader)
+                                .moveDisabled(true)
+                        }
                         taskRow(row)
                         if inlineAdding && inlineAfterID == row.id {
                             inlineTaskRow(depth: inlineParent == row.id ? row.depth + 1 : row.depth)
@@ -738,7 +751,7 @@ struct ContentView: View {
                         .font(.title3)
                         .frame(width: 30, height: 38)
                     }
-                    .disabled(task.kind == .folder || task.status == .completed)
+                    .disabled(task.kind == .folder || task.status != .active)
                     .accessibilityLabel("Complete \(task.title)")
                     .accessibilityIdentifier("complete-\(task.id)")
                 }

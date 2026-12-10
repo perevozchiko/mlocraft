@@ -233,6 +233,82 @@ impl Workspace {
         Ok(self.filtered_tree(&view.filter, today))
     }
 
+    /// Splits query results into titled groups, sorted by title. Every task is in
+    /// exactly one group and keeps its position relative to the others in it.
+    /// `None` is the title of the tasks that have no value for `group_by`.
+    pub fn group_tasks(
+        &self,
+        ids: &[TaskId],
+        group_by: ViewGroup,
+    ) -> Vec<(Option<String>, Vec<TaskId>)> {
+        let mut groups: BTreeMap<Option<String>, Vec<TaskId>> = BTreeMap::new();
+        for id in ids {
+            let Some(task) = self.tasks.get(id) else {
+                continue;
+            };
+            let title = match group_by {
+                ViewGroup::None => None,
+                ViewGroup::Context => {
+                    let names: Vec<_> = task
+                        .contexts
+                        .iter()
+                        .filter_map(|id| self.contexts.get(id))
+                        .map(|context| format!("@{}", context.name))
+                        .collect();
+                    (!names.is_empty()).then(|| names.join("; "))
+                }
+                ViewGroup::Project => self.nearest_project_title(*id),
+                ViewGroup::Folder => task
+                    .parent
+                    .and_then(|parent| self.tasks.get(&parent))
+                    .map(|parent| parent.title.clone()),
+                ViewGroup::Flag => task
+                    .flag
+                    .and_then(|flag| self.flags.get(&flag))
+                    .map(|flag| flag.name.clone()),
+                ViewGroup::Goal => match task.goal {
+                    GoalKind::None => None,
+                    GoalKind::Week => Some("Week".to_owned()),
+                    GoalKind::Month => Some("Month".to_owned()),
+                    GoalKind::Year => Some("Year".to_owned()),
+                },
+                ViewGroup::ProjectStatus => Some(
+                    match task.status {
+                        TaskStatus::Completed => "Completed",
+                        TaskStatus::Canceled => "Suspended",
+                        TaskStatus::Active => {
+                            let started = self
+                                .project_progress(*id)
+                                .ok()
+                                .and_then(|progress| progress.percentage())
+                                .is_some_and(|percentage| percentage > 0.0);
+                            if started {
+                                "In Progress"
+                            } else {
+                                "Not Started"
+                            }
+                        }
+                    }
+                    .to_owned(),
+                ),
+            };
+            groups.entry(title).or_default().push(*id);
+        }
+        groups.into_iter().collect()
+    }
+
+    /// The title of the task's closest project, which can be the task itself.
+    fn nearest_project_title(&self, id: TaskId) -> Option<String> {
+        let mut current = Some(id);
+        while let Some(task) = current.and_then(|id| self.tasks.get(&id)) {
+            if task.kind == TaskKind::Project {
+                return Some(task.title.clone());
+            }
+            current = task.parent;
+        }
+        None
+    }
+
     // ==========================================
     // F35: Multi-Pane Dashboards
     // ==========================================

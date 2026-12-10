@@ -187,11 +187,7 @@ struct EditViewsSheet: View {
     @State private var selectedIds: Set<String> = []
     @State private var showingAddGroupAlert = false
     @State private var newGroupName = ""
-    @State private var addingView = false
-    @State private var editingView: SavedView?
-    @State private var viewName = ""
-    @State private var onlyNextActions = false
-    @State private var viewGroup = "Outline"
+    @State private var editorRoute: SavedViewEditorRoute?
 
     private var allGroups: [String] { viewsConfig.groups(in: store.snapshot) }
 
@@ -318,52 +314,7 @@ struct EditViewsSheet: View {
                     newGroupName = ""
                 }
             }
-            .sheet(isPresented: $addingView) {
-                NavigationStack {
-                    Form {
-                        Section("View Details") {
-                            TextField("Name", text: $viewName)
-                                .accessibilityIdentifier("savedViewNameInput")
-                            TextField("Group (optional)", text: $viewGroup)
-                        }
-                        Section("Filter Options") {
-                            Toggle("Only Next Actions", isOn: $onlyNextActions)
-                                .accessibilityIdentifier("onlyNextActionsToggle")
-                        }
-                        if let sv = editingView {
-                            Section {
-                                Button("Delete View", role: .destructive) {
-                                    store.deleteView(id: sv.id)
-                                    addingView = false
-                                }
-                                .accessibilityIdentifier("deleteSavedViewButton")
-                            }
-                        }
-                    }
-                    .navigationTitle(editingView == nil ? "New Saved View" : "Edit Saved View")
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Cancel") { addingView = false }
-                        }
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Save") {
-                                let trimmed = viewName.trimmingCharacters(in: .whitespacesAndNewlines)
-                                guard !trimmed.isEmpty else { return }
-                                store.saveView(
-                                    id: editingView?.id,
-                                    name: trimmed,
-                                    onlyNextActions: onlyNextActions,
-                                    group: viewGroup.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : viewGroup
-                                )
-                                addingView = false
-                            }
-                            .disabled(viewName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                            .accessibilityIdentifier("saveSavedViewButton")
-                        }
-                    }
-                }
-                .presentationDetents([.medium])
-            }
+            .sheet(item: $editorRoute) { SavedViewEditor(route: $0) }
         }
     }
 
@@ -418,11 +369,7 @@ struct EditViewsSheet: View {
                 if isMultiselect {
                     toggleSelection(item.id)
                 } else if let savedView = item.savedView {
-                    editingView = savedView
-                    viewName = savedView.name
-                    onlyNextActions = savedView.onlyNextActions ?? false
-                    viewGroup = savedView.group ?? group
-                    addingView = true
+                    editorRoute = SavedViewEditorRoute(view: savedView, group: group)
                 } else {
                     viewsConfig.toggleVisibility(item.id)
                 }
@@ -520,11 +467,7 @@ struct EditViewsSheet: View {
             } else {
                 HStack(spacing: 20) {
                     Button("Add View") {
-                        editingView = nil
-                        viewName = ""
-                        onlyNextActions = false
-                        viewGroup = ""
-                        addingView = true
+                        editorRoute = SavedViewEditorRoute(view: nil, group: "")
                     }
                     .foregroundStyle(.white)
                     .font(.subheadline)

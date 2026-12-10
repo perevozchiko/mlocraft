@@ -142,12 +142,23 @@ pub unsafe extern "C" fn mlocraft_snapshot(
                 .views
                 .values()
                 .map(|view| {
+                    let task_ids = ws
+                        .query_saved_view(view.id, today)
+                        .map_err(|e| e.to_string())?;
+                    let groups = if view.filter.group_by == ViewGroup::None {
+                        Vec::new()
+                    } else {
+                        ws.group_tasks(&task_ids, view.filter.group_by)
+                            .into_iter()
+                            .map(|(title, task_ids)| ViewGroupDTO { title, task_ids })
+                            .collect()
+                    };
                     Ok(ViewDTO {
                         id: view.id.0,
                         name: &view.name,
-                        task_ids: ws
-                            .query_saved_view(view.id, today)
-                            .map_err(|e| e.to_string())?,
+                        task_ids,
+                        groups,
+                        filter: &view.filter,
                         group: view.group.as_deref(),
                         order: view.order,
                         only_next_actions: view.filter.only_next_actions,

@@ -463,8 +463,7 @@ pub unsafe extern "C" fn mlocraft_save_view(
             if let Some(id) = edit.id {
                 let view_id = ViewId(id);
                 let existing = ws.views.get(&view_id).ok_or("view does not exist")?.clone();
-                let mut filter = existing.filter;
-                filter.only_next_actions = edit.only_next_actions;
+                let filter = edit.apply_to(existing.filter)?;
                 ws.update_saved_view_full(
                     view_id,
                     edit.name,
@@ -476,10 +475,7 @@ pub unsafe extern "C" fn mlocraft_save_view(
                 .map_err(|e| e.to_string())?;
                 result_id = Some(id);
             } else {
-                let filter = ViewFilter {
-                    only_next_actions: edit.only_next_actions,
-                    ..Default::default()
-                };
+                let filter = edit.apply_to(ViewFilter::default())?;
                 let view_id = ws
                     .create_saved_view_full(
                         edit.name,

@@ -505,15 +505,16 @@ final class WorkspaceStore: ObservableObject {
     }
 
     @discardableResult
-    func saveView(id: UInt64?, name: String, onlyNextActions: Bool, group: String? = nil, order: Int32? = nil) -> UInt64? {
+    func saveView(id: UInt64?, name: String, onlyNextActions: Bool, group: String? = nil, order: Int32? = nil, filter: ViewFilter? = nil) -> UInt64? {
         struct ViewEditCommand: Encodable {
             let id: UInt64?
             let name: String
             let only_next_actions: Bool
             let group: String?
             let order: Int32?
+            let filter: ViewFilter?
         }
-        let command = ViewEditCommand(id: id, name: name, only_next_actions: onlyNextActions, group: group, order: order)
+        let command = ViewEditCommand(id: id, name: name, only_next_actions: onlyNextActions, group: group, order: order, filter: filter)
         do {
             let json = String(decoding: try JSONEncoder().encode(command), as: UTF8.self)
             var outID: UInt64 = 0

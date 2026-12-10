@@ -239,6 +239,114 @@ struct FlagItem: Decodable, Identifiable {
     let hidden: Bool
 }
 
+/// The core's `ViewFilter`. Choices are the core's JSON names.
+struct ViewFilter: Codable, Equatable {
+    var statuses: [String]?
+    var contexts: [UInt64] = []
+    var contextMode = "all"
+    var contextNone = false
+    var dueFrom: String?
+    var dueTo: String?
+    var startFrom: String?
+    var startTo: String?
+    var hideUndated = false
+    var text: String?
+    var textScope = "title_and_notes"
+    var sortBy = "default"
+    var secondarySortBy: String?
+    var groupBy = "none"
+    var onlyNextActions = false
+    var actionMode: String?
+    var includeProjects = false
+    var includeFolders = false
+    var goal: String?
+    var starred: Bool?
+    var flag: UInt64?
+    var flags: [UInt64] = []
+    var flagNone = false
+    var hierarchy = "flat"
+    var includeClosedContexts = false
+
+    enum CodingKeys: String, CodingKey {
+        case statuses, contexts, text, goal, starred, flag, flags, hierarchy
+        case contextMode = "context_mode"
+        case contextNone = "context_none"
+        case dueFrom = "due_from"
+        case dueTo = "due_to"
+        case startFrom = "start_from"
+        case startTo = "start_to"
+        case hideUndated = "hide_undated"
+        case textScope = "text_scope"
+        case sortBy = "sort_by"
+        case secondarySortBy = "secondary_sort_by"
+        case groupBy = "group_by"
+        case onlyNextActions = "only_next_actions"
+        case actionMode = "action_mode"
+        case includeProjects = "include_projects"
+        case includeFolders = "include_folders"
+        case flagNone = "flag_none"
+        case includeClosedContexts = "include_closed_contexts"
+    }
+
+    static let sortChoices: [(id: String, title: String)] = [
+        ("due_date", "Due date"), ("start_date", "Start date"), ("priority", "Priority"),
+        ("importance", "Importance"), ("urgency", "Urgency"), ("caption", "Title"),
+        ("starred", "Starred"), ("review_date", "Review date"),
+        ("created", "Date created"), ("modified", "Date modified"),
+    ]
+
+    /// Whether the view asks for completed or suspended tasks by itself.
+    var showsInactiveTasks: Bool {
+        actionMode == "completed" || statuses?.contains { $0 != "active" } == true
+    }
+
+    /// Whether the view chooses tasks by start date, so that future ones belong in it.
+    var selectsStartDates: Bool { startFrom != nil || startTo != nil }
+
+    /// The core returns a tree, with the ancestors of each match, only in this case.
+    var showsTree: Bool { hierarchy == "tree" && sortBy == "default" && groupBy == "none" }
+
+    // Writes nil as null: the core keeps the value of a field that is left out.
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(statuses, forKey: .statuses)
+        try container.encode(contexts, forKey: .contexts)
+        try container.encode(contextMode, forKey: .contextMode)
+        try container.encode(contextNone, forKey: .contextNone)
+        try container.encode(dueFrom, forKey: .dueFrom)
+        try container.encode(dueTo, forKey: .dueTo)
+        try container.encode(startFrom, forKey: .startFrom)
+        try container.encode(startTo, forKey: .startTo)
+        try container.encode(hideUndated, forKey: .hideUndated)
+        try container.encode(text, forKey: .text)
+        try container.encode(textScope, forKey: .textScope)
+        try container.encode(sortBy, forKey: .sortBy)
+        try container.encode(secondarySortBy, forKey: .secondarySortBy)
+        try container.encode(groupBy, forKey: .groupBy)
+        try container.encode(onlyNextActions, forKey: .onlyNextActions)
+        try container.encode(actionMode, forKey: .actionMode)
+        try container.encode(includeProjects, forKey: .includeProjects)
+        try container.encode(includeFolders, forKey: .includeFolders)
+        try container.encode(goal, forKey: .goal)
+        try container.encode(starred, forKey: .starred)
+        try container.encode(flag, forKey: .flag)
+        try container.encode(flags, forKey: .flags)
+        try container.encode(flagNone, forKey: .flagNone)
+        try container.encode(hierarchy, forKey: .hierarchy)
+        try container.encode(includeClosedContexts, forKey: .includeClosedContexts)
+    }
+}
+
+struct SavedViewGroup: Decodable {
+    let title: String?
+    let taskIDs: [UInt64]
+
+    enum CodingKeys: String, CodingKey {
+        case title
+        case taskIDs = "task_ids"
+    }
+}
+
 struct SavedView: Decodable, Identifiable {
     let id: UInt64
     let name: String
@@ -246,9 +354,11 @@ struct SavedView: Decodable, Identifiable {
     let group: String?
     let order: Int32?
     let onlyNextActions: Bool?
+    var filter: ViewFilter?
+    var groups: [SavedViewGroup]?
 
     enum CodingKeys: String, CodingKey {
-        case id, name, group, order
+        case id, name, group, order, filter, groups
         case taskIDs = "task_ids"
         case onlyNextActions = "only_next_actions"
     }
@@ -342,6 +452,50 @@ struct WorkspaceSnapshot: Decodable {
         return result
     }
 
+    private func matches(_ task: TaskItem, query: String, scopes: SearchScopes) -> Bool {
+        if query.isEmpty { return true }
+        let checkTitle = scopes.title || (!scopes.notes && !scopes.contexts && !scopes.textTags)
+        if checkTitle && task.title.localizedCaseInsensitiveContains(query) { return true }
+        if scopes.notes && task.notes.localizedCaseInsensitiveContains(query) { return true }
+        if scopes.contexts && task.contexts.contains(where: { cid in
+            contexts.first(where: { $0.id == cid })?.name.localizedCaseInsensitiveContains(query) == true
+        }) { return true }
+        return scopes.textTags && task.textTags.contains { $0.localizedCaseInsensitiveContains(query) }
+    }
+
+    /// The rows of a saved view: in the core's order, by group, or as a tree.
+    func rows(for view: SavedView, includeCompleted: Bool = false, collapsed: Set<UInt64> = [], search: String = "", scopes: SearchScopes = SearchScopes()) -> [TaskRow] {
+        let map = byID
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        let showsInactive = view.filter?.showsInactiveTasks == true
+        func shown(_ id: UInt64) -> TaskItem? {
+            guard let task = map[id], !task.deleted, matches(task, query: query, scopes: scopes) else { return nil }
+            let visible = task.status == .active || showsInactive || (includeCompleted && task.status == .completed)
+            return visible ? task : nil
+        }
+        if let groups = view.groups, !groups.isEmpty {
+            return groups.flatMap { group in
+                let title = group.title ?? String(localized: "(none)")
+                return group.taskIDs.compactMap(shown).map { TaskRow(task: $0, depth: 0, group: title) }
+            }
+        }
+        guard view.filter?.showsTree == true, query.isEmpty else {
+            return view.taskIDs.compactMap(shown).map { TaskRow(task: $0, depth: 0) }
+        }
+        // Ancestors come before their descendants.
+        var depths: [UInt64: Int] = [:]
+        var hidden = Set<UInt64>()
+        return view.taskIDs.compactMap(shown).compactMap { task in
+            if let parent = task.parent, hidden.contains(parent) || (depths[parent] != nil && collapsed.contains(parent)) {
+                hidden.insert(task.id)
+                return nil
+            }
+            let depth = task.parent.flatMap { depths[$0] }.map { $0 + 1 } ?? 0
+            depths[task.id] = depth
+            return TaskRow(task: task, depth: depth)
+        }
+    }
+
     func rows(in ids: [UInt64], expandingChildren: Bool, collapsed: Set<UInt64> = [], search: String = "", scopes: SearchScopes = SearchScopes()) -> [TaskRow] {
         let map = byID
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -350,28 +504,7 @@ struct WorkspaceSnapshot: Decodable {
 
         func visit(_ id: UInt64, depth: Int) {
             guard visited.insert(id).inserted, let task = map[id], !task.deleted, task.status == .active else { return }
-            let matches: Bool
-            if query.isEmpty {
-                matches = true
-            } else {
-                let checkTitle = scopes.title || (!scopes.notes && !scopes.contexts && !scopes.textTags)
-                var ok = false
-                if checkTitle && task.title.localizedCaseInsensitiveContains(query) { ok = true }
-                if !ok && scopes.notes && task.notes.localizedCaseInsensitiveContains(query) { ok = true }
-                if !ok && scopes.contexts {
-                    let matchedContext = task.contexts.contains { cid in
-                        contexts.first(where: { $0.id == cid })?.name.localizedCaseInsensitiveContains(query) == true
-                    }
-                    if matchedContext { ok = true }
-                }
-                if !ok && scopes.textTags {
-                    if task.textTags.contains(where: { $0.localizedCaseInsensitiveContains(query) }) {
-                        ok = true
-                    }
-                }
-                matches = ok
-            }
-            if matches { result.append(TaskRow(task: task, depth: depth)) }
+            if matches(task, query: query, scopes: scopes) { result.append(TaskRow(task: task, depth: depth)) }
             if expandingChildren && (query.isEmpty ? !collapsed.contains(id) : true) {
                 for child in task.children { visit(child, depth: depth + 1) }
             }
@@ -392,5 +525,18 @@ struct SearchScopes: Equatable {
 struct TaskRow: Identifiable {
     let task: TaskItem
     let depth: Int
+    /// The title of the group the row belongs to in a grouped view.
+    var group: String?
     var id: UInt64 { task.id }
+
+    /// The group titles to show above rows, by the ID of the first row of each group.
+    static func groupHeaders(_ rows: [TaskRow]) -> [UInt64: String] {
+        var headers: [UInt64: String] = [:]
+        var previous: String?
+        for row in rows {
+            if let group = row.group, group != previous { headers[row.id] = group }
+            previous = row.group
+        }
+        return headers
+    }
 }

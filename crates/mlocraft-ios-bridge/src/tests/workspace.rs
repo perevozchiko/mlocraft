@@ -448,6 +448,80 @@ fn reordering_or_renaming_views_preserves_hidden_filter_and_hotkey() {
 }
 
 #[test]
+fn view_filters_can_be_edited_and_grouped_without_losing_other_fields() {
+    let path = std::env::temp_dir().join(format!("mlocraft-view-edit-{}.json", Uuid::new_v4()));
+    let mut workspace = Workspace::new();
+    let home = workspace.create_context("Home").unwrap();
+    let tagged = workspace
+        .create_task(None, TaskKind::Task, "needle at home")
+        .unwrap();
+    workspace
+        .set_task_contexts(tagged, BTreeSet::from([home]))
+        .unwrap();
+    let plain = workspace
+        .create_task(None, TaskKind::Task, "needle anywhere")
+        .unwrap();
+    let hidden_field = ViewFilter {
+        include_closed_contexts: true,
+        ..Default::default()
+    };
+    let id = workspace
+        .create_saved_view_full("View", hidden_field, None, 0, None)
+        .unwrap();
+    workspace.save_json(&path).unwrap();
+    let mut handle = Handle {
+        path: path.clone(),
+        workspace,
+        history: UndoHistory::default(),
+    };
+    let mut save = |filter: serde_json::Value| {
+        let json = serde_json::json!({
+            "id": id.0, "name": "View", "only_next_actions": false, "group": null, "filter": filter
+        });
+        let json = CString::new(json.to_string()).unwrap();
+        let mut error = std::ptr::null_mut();
+        let saved = unsafe {
+            mlocraft_save_view(&mut handle, json.as_ptr(), std::ptr::null_mut(), &mut error)
+        };
+        unsafe { mlocraft_string_free(error) };
+        saved
+    };
+
+    assert!(save(
+        serde_json::json!({"text": "needle", "group_by": "context", "starred": false})
+    ));
+    // Null clears an optional field; fields left out keep their values.
+    assert!(save(serde_json::json!({"starred": null})));
+    // Invalid changes are refused and leave the view as it was.
+    assert!(!save(serde_json::json!({"no_such_field": 1})));
+    assert!(!save(serde_json::json!({"group_by": "no_such_group"})));
+    assert!(!save(serde_json::json!({"contexts": [9999]})));
+
+    let filter = &Workspace::load_json(&path).unwrap().views[&id].filter;
+    assert_eq!(filter.text.as_deref(), Some("needle"));
+    assert_eq!(filter.group_by, ViewGroup::Context);
+    assert_eq!(filter.starred, None);
+    assert!(filter.include_closed_contexts);
+
+    let mut error = std::ptr::null_mut();
+    let json = unsafe { mlocraft_snapshot(&handle, 2026, 10, 21, &mut error) };
+    let snapshot: serde_json::Value =
+        serde_json::from_str(unsafe { CStr::from_ptr(json) }.to_str().unwrap()).unwrap();
+    unsafe { mlocraft_string_free(json) };
+    let view = &snapshot["views"][0];
+    assert_eq!(view["filter"]["group_by"], "context");
+    assert_eq!(
+        view["groups"],
+        serde_json::json!([
+            {"title": null, "task_ids": [plain.0]},
+            {"title": "@Home", "task_ids": [tagged.0]}
+        ])
+    );
+    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_file(path.with_extension("json.bak"));
+}
+
+#[test]
 fn archive_preview_matches_core_selection_and_actual_removal_without_writes() {
     let path =
         std::env::temp_dir().join(format!("mlocraft-archive-preview-{}.json", Uuid::new_v4()));

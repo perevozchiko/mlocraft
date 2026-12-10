@@ -1068,6 +1068,52 @@ final class WorkspaceSnapshotTests: XCTestCase {
     }
 
     @MainActor
+    func testSavedViewFilterEditsSelectAndGroupTasks() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = WorkspaceStore(fileURL: folder.appendingPathComponent("workspace.json"))
+        let parent = try XCTUnwrap(store.createTask(title: "Parent project", kind: .project))
+        let child = try XCTUnwrap(store.createTask(title: "Needle child", parent: parent))
+        let other = try XCTUnwrap(store.createTask(title: "Needle alone"))
+        _ = try XCTUnwrap(store.createTask(title: "Unrelated"))
+
+        var filter = ViewFilter()
+        filter.text = "needle"
+        filter.groupBy = "project"
+        filter.starred = false
+        let id = try XCTUnwrap(store.saveView(id: nil, name: "Needles", onlyNextActions: false, filter: filter))
+        func view() throws -> SavedView { try XCTUnwrap(store.snapshot.views.first { $0.id == id }) }
+        XCTAssertEqual(try view().filter, filter)
+        var rows = store.snapshot.rows(for: try view())
+        XCTAssertEqual(Set(rows.map(\.id)), [child, other])
+        XCTAssertEqual(rows.first { $0.id == child }?.group, "Parent project")
+        XCTAssertEqual(TaskRow.groupHeaders(rows).count, 2)
+        XCTAssertEqual(store.snapshot.rows(for: try view(), search: "alone").map(\.id), [other])
+
+        // Renaming without a filter keeps it; nil in a filter clears the field.
+        XCTAssertNotNil(store.saveView(id: id, name: "Renamed", onlyNextActions: false))
+        XCTAssertEqual(try view().filter, filter)
+        filter.starred = nil
+        filter.groupBy = "none"
+        filter.hierarchy = "tree"
+        XCTAssertNotNil(store.saveView(id: id, name: "Renamed", onlyNextActions: false, filter: filter))
+        XCTAssertEqual(try view().filter, filter)
+        rows = store.snapshot.rows(for: try view())
+        XCTAssertEqual(rows.first { $0.id == parent }?.depth, 0)
+        XCTAssertEqual(rows.first { $0.id == child }?.depth, 1)
+        XCTAssertFalse(store.snapshot.rows(for: try view(), collapsed: [parent]).contains { $0.id == child })
+
+        // Completed tasks appear only when the view or the list asks for them.
+        store.complete(try XCTUnwrap(store.snapshot.byID[other]))
+        XCTAssertFalse(store.snapshot.rows(for: try view()).contains { $0.id == other })
+        XCTAssertTrue(store.snapshot.rows(for: try view(), includeCompleted: true).contains { $0.id == other })
+        filter.statuses = ["completed"]
+        XCTAssertNotNil(store.saveView(id: id, name: "Renamed", onlyNextActions: false, filter: filter))
+        XCTAssertTrue(store.snapshot.rows(for: try view()).contains { $0.id == other })
+    }
+
+    @MainActor
     func testAdvancedRecurrenceAndSavedViewOrderingAndGroupManagement() throws {
         let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)

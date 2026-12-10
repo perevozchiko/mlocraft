@@ -44,6 +44,7 @@
 		A2000000000000000000002C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000002C /* Assets.xcassets */; };
 		A2000000000000000000002D /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000002D /* PrivacyInfo.xcprivacy */; };
 		C2000000000000000000002D /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000002D /* PrivacyInfo.xcprivacy */; };
+		A2000000000000000000002E /* SavedViewEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000002E /* SavedViewEditor.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -120,6 +121,7 @@
 		C10000000000000000000005 /* MLoCraft.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = MLoCraft.entitlements; sourceTree = "<group>"; };
 		A1000000000000000000002C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A1000000000000000000002D /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		A1000000000000000000002E /* SavedViewEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedViewEditor.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -183,6 +185,7 @@
 				A10000000000000000000007 /* ru.lproj/InfoPlist.strings */,
 				A1000000000000000000002C /* Assets.xcassets */,
 				A1000000000000000000002D /* PrivacyInfo.xcprivacy */,
+				A1000000000000000000002E /* SavedViewEditor.swift */,
 			);
 			path = MLoCraft;
 			sourceTree = "<group>";
@@ -402,6 +405,7 @@
 				A20000000000000000000011 /* MLoCraftAppIntents.swift in Sources */,
 				A20000000000000000000012 /* WidgetViews.swift in Sources */,
 				A20000000000000000000013 /* SyncClient.swift in Sources */,
+				A2000000000000000000002E /* SavedViewEditor.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -4,7 +4,7 @@ use mlocraft_core::{
     ActionBlocker, ActionQueryMode, ArchiveOptions, ArchiveScope, ContextId, DependencyMode,
     DependencyRule, DropPosition, FlagId, GoalKind, InvalidDatePolicy, OperationRecord,
     ProjectMode, Recurrence, RecurrenceEnd, RecurrenceRule, RecurrenceTrigger, SubtaskResetMode,
-    TaskDates, TaskId, TaskKind, UndoHistory, Uuid, ViewFilter, ViewId, Workspace, FILE_VERSION,
+    TaskDates, TaskId, TaskKind, UndoHistory, Uuid, ViewFilter, ViewGroup, ViewId, Workspace, FILE_VERSION,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -166,6 +166,15 @@ struct ViewDTO<'a> {
     group: Option<&'a str>,
     order: i32,
     only_next_actions: bool,
+    filter: &'a ViewFilter,
+    /// The view's tasks by group, or empty for a view without grouping.
+    groups: Vec<ViewGroupDTO>,
+}
+#[derive(Serialize)]
+struct ViewGroupDTO {
+    /// None is the group of the tasks that have no value to group by.
+    title: Option<String>,
+    task_ids: Vec<TaskId>,
 }
 #[derive(Serialize)]
 struct ContextDTO<'a> {
@@ -254,6 +263,28 @@ struct ViewEditDTO {
     group: Option<String>,
     #[serde(default)]
     order: Option<i32>,
+    /// The filter fields to change. The fields it leaves out keep their values.
+    #[serde(default)]
+    filter: Option<serde_json::Map<String, serde_json::Value>>,
+}
+
+impl ViewEditDTO {
+    /// Applies the edit to the filter of an existing view, or to the default one.
+    fn apply_to(&self, mut filter: ViewFilter) -> Result<ViewFilter, String> {
+        filter.only_next_actions = self.only_next_actions;
+        let Some(changes) = &self.filter else {
+            return Ok(filter);
+        };
+        let mut value = serde_json::to_value(&filter).map_err(|e| e.to_string())?;
+        let fields = value.as_object_mut().ok_or("invalid view filter")?;
+        for (key, change) in changes {
+            match fields.get_mut(key) {
+                Some(field) => *field = change.clone(),
+                None => return Err(format!("unknown view filter field: {key}")),
+            }
+        }
+        serde_json::from_value(value).map_err(|e| e.to_string())
+    }
 }
 
 #[derive(Serialize)]
