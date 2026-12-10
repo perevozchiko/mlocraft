@@ -1,3 +1,4 @@
+use super::workspace_sync_links::default_uuid;
 use super::*;
 
 impl Workspace {
@@ -210,7 +211,8 @@ impl Workspace {
             return;
         }
 
-        let _ = self.add_automation_rule(
+        let _ = self.add_automation_rule_with_uuid(
+            default_uuid("automation", "Celebrate Project Completion"),
             "Celebrate Project Completion",
             AutomationEvent::ProjectCompleted,
             AutomationCondition {
@@ -227,7 +229,8 @@ impl Workspace {
             ],
         );
 
-        let _ = self.add_automation_rule(
+        let _ = self.add_automation_rule_with_uuid(
+            default_uuid("automation", "Notify on Task Review"),
             "Notify on Task Review",
             AutomationEvent::TaskReviewed,
             AutomationCondition::default(),

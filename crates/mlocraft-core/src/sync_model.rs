@@ -30,6 +30,18 @@ pub struct ViewDetails {
     pub hotkey: Option<String>,
 }
 
+/// What a synced dashboard, automation or formatting rule refers to: the UUIDs by the
+/// IDs of the device that recorded the operation. IDs differ between devices.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EntityLinks {
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub contexts: BTreeMap<ContextId, Uuid>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub flags: BTreeMap<FlagId, Uuid>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub views: BTreeMap<ViewId, Uuid>,
+}
+
 /// A pulled operation that could not be applied to this workspace.
 #[derive(Debug)]
 pub struct SkippedOperation {
@@ -234,29 +246,38 @@ pub enum WorkspaceCommand {
         view_uuid: Uuid,
     },
     CreateDashboard {
-        dashboard_uuid: Uuid,
-        name: String,
-        panes: Vec<DashboardPane>,
+        dashboard: Dashboard,
+        links: EntityLinks,
     },
     UpdateDashboard {
-        dashboard_uuid: Uuid,
-        name: Option<String>,
-        panes: Option<Vec<DashboardPane>>,
+        dashboard: Dashboard,
+        links: EntityLinks,
     },
     DeleteDashboard {
         dashboard_uuid: Uuid,
     },
     CreateAutomation {
-        rule_uuid: Uuid,
-        name: String,
-        event: AutomationEvent,
-        conditions: Vec<AutomationCondition>,
-        actions: Vec<AutomationAction>,
+        rule: AutomationRule,
+        links: EntityLinks,
     },
     UpdateAutomation {
+        rule: AutomationRule,
+        links: EntityLinks,
+    },
+    CreateFormattingRule {
+        rule: FormattingRule,
+        links: EntityLinks,
+    },
+    UpdateFormattingRule {
+        rule: FormattingRule,
+        links: EntityLinks,
+    },
+    DeleteFormattingRule {
         rule_uuid: Uuid,
-        name: Option<String>,
-        enabled: Option<bool>,
+    },
+    /// Formatting rules apply in order.
+    SetFormattingRuleOrder {
+        rule_uuids: Vec<Uuid>,
     },
     DeleteAutomation {
         rule_uuid: Uuid,

@@ -153,7 +153,7 @@ A code review of the sync server, the core sync logic, the iOS bridge and both s
 | R9 | `requires_snapshot` is always false; the operation log is never compacted | Resolved | The server keeps the last `MLOCRAFT_OPERATIONS_KEPT` (10,000) operations; older cursors get `requires_snapshot` |
 | R10 | One server-wide push lock | Resolved | One lock per workspace |
 | R11 | A synced view carries the context and flag IDs of the device that saved it, so it filters by other ones elsewhere or fails to apply; its group, order and hotkey are not synced | Resolved (2026-12-10) | `ViewDetails` carries them by UUID |
-| R12 | Dashboards, automations and formatting rules are not synced: `record_diff_operations` never emits the commands of the first two, and formatting rules have none | Open | Before editing any of them on iOS is released with synchronization |
+| R12 | Dashboards, automations and formatting rules are not synced: `record_diff_operations` never emits the commands of the first two, and formatting rules have none | Resolved (2026-12-10) | Their commands carry what they refer to by UUID in `EntityLinks`. Update the server and every device together: earlier versions cannot read the new commands. One made before this version that other devices do not have stays on its device |
 
 The iOS unit tests passed on the iPhone 17 simulator (iOS 27.0) after R1–R10: 36 passed and 2 skipped out of 38. The R1 sync test needs the Keychain, so it skips in an unsigned build. It passed in a build signed for local runs (`CODE_SIGN_IDENTITY=-`). The other skipped test needs notification permission on the simulator. The R8 Docker image was not rebuilt.
 

@@ -1,3 +1,4 @@
+use super::workspace_sync_links::default_uuid;
 use super::*;
 
 impl Workspace {
@@ -178,7 +179,8 @@ impl Workspace {
             return;
         }
 
-        let _ = self.add_dashboard(
+        let _ = self.add_dashboard_with_uuid(
+            default_uuid("dashboard", "Daily Overview"),
             "Daily Overview",
             2,
             vec![
@@ -199,7 +201,8 @@ impl Workspace {
             ],
         );
 
-        let _ = self.add_dashboard(
+        let _ = self.add_dashboard_with_uuid(
+            default_uuid("dashboard", "Kanban Board"),
             "Kanban Board",
             3,
             vec![
@@ -227,7 +230,8 @@ impl Workspace {
             ],
         );
 
-        let _ = self.add_dashboard(
+        let _ = self.add_dashboard_with_uuid(
+            default_uuid("dashboard", "Eisenhower Matrix"),
             "Eisenhower Matrix",
             2,
             vec![

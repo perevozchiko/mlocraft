@@ -34,6 +34,8 @@ pub enum CoreError {
     DashboardUuidNotFound(Uuid),
     #[error("automation rule with UUID {0} does not exist")]
     AutomationUuidNotFound(Uuid),
+    #[error("formatting rule with UUID {0} does not exist")]
+    FormattingRuleUuidNotFound(Uuid),
     #[error("the parent must be a project or folder")]
     ParentMustBeProject,
     #[error(

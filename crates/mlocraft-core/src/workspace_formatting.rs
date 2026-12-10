@@ -1,3 +1,4 @@
+use super::workspace_sync_links::default_uuid;
 use super::*;
 
 impl Workspace {
@@ -221,7 +222,8 @@ impl Workspace {
             return;
         }
 
-        let _ = self.add_formatting_rule(
+        let _ = self.add_formatting_rule_with_uuid(
+            default_uuid("formatting", "Overdue Tasks"),
             "Overdue Tasks",
             FormattingCondition {
                 due: Some(FormattingDueCondition::Overdue),
@@ -234,7 +236,8 @@ impl Workspace {
             },
         );
 
-        let _ = self.add_formatting_rule(
+        let _ = self.add_formatting_rule_with_uuid(
+            default_uuid("formatting", "Due Today"),
             "Due Today",
             FormattingCondition {
                 due: Some(FormattingDueCondition::DueToday),
@@ -247,7 +250,8 @@ impl Workspace {
             },
         );
 
-        let _ = self.add_formatting_rule(
+        let _ = self.add_formatting_rule_with_uuid(
+            default_uuid("formatting", "Starred Tasks"),
             "Starred Tasks",
             FormattingCondition {
                 starred: Some(true),
@@ -259,7 +263,8 @@ impl Workspace {
             },
         );
 
-        let _ = self.add_formatting_rule(
+        let _ = self.add_formatting_rule_with_uuid(
+            default_uuid("formatting", "Completed Tasks"),
             "Completed Tasks",
             FormattingCondition {
                 status: Some(TaskStatus::Completed),

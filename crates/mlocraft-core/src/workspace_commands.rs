@@ -764,39 +764,29 @@ impl Workspace {
                 };
                 self.remove_saved_view(id)?;
             }
-            WorkspaceCommand::CreateDashboard {
-                dashboard_uuid,
-                name,
-                panes,
-            } => {
-                if self.dashboard_id_by_uuid(*dashboard_uuid).is_some() {
+            WorkspaceCommand::CreateDashboard { dashboard, links } => {
+                if self.dashboard_id_by_uuid(dashboard.uuid).is_some() {
                     return Ok(());
                 }
-                self.add_dashboard_with_uuid(*dashboard_uuid, name.clone(), 2, panes.clone())?;
+                let mut dashboard = self.entity_from_sync(dashboard, links);
+                dashboard.id = self.add_dashboard_with_uuid(
+                    dashboard.uuid,
+                    dashboard.name.clone(),
+                    dashboard.columns,
+                    Vec::new(),
+                )?;
+                self.update_dashboard(dashboard)?;
             }
-            WorkspaceCommand::UpdateDashboard {
-                dashboard_uuid,
-                name,
-                panes,
-            } => {
-                let id = match self.dashboard_id_by_uuid(*dashboard_uuid) {
-                    Some(id) => id,
-                    None => {
-                        if is_remote {
-                            return Ok(());
-                        } else {
-                            return Err(CoreError::DashboardUuidNotFound(*dashboard_uuid));
-                        }
+            WorkspaceCommand::UpdateDashboard { dashboard, links } => {
+                let Some(id) = self.dashboard_id_by_uuid(dashboard.uuid) else {
+                    if is_remote {
+                        return Ok(());
                     }
+                    return Err(CoreError::DashboardUuidNotFound(dashboard.uuid));
                 };
-                if let Some(d) = self.dashboards.get_mut(&id) {
-                    if let Some(n) = name {
-                        d.name = n.clone();
-                    }
-                    if let Some(p) = panes {
-                        d.panes = p.clone();
-                    }
-                }
+                let mut dashboard = self.entity_from_sync(dashboard, links);
+                dashboard.id = id;
+                self.update_dashboard(dashboard)?;
             }
             WorkspaceCommand::DeleteDashboard { dashboard_uuid } => {
                 let id = match self.dashboard_id_by_uuid(*dashboard_uuid) {
@@ -805,48 +795,68 @@ impl Workspace {
                 };
                 self.remove_dashboard(id)?;
             }
-            WorkspaceCommand::CreateAutomation {
-                rule_uuid,
-                name,
-                event,
-                conditions,
-                actions,
-            } => {
-                if self.automation_id_by_uuid(*rule_uuid).is_some() {
+            WorkspaceCommand::CreateAutomation { rule, links } => {
+                if self.automation_id_by_uuid(rule.uuid).is_some() {
                     return Ok(());
                 }
-                let cond = conditions.first().cloned().unwrap_or_default();
-                self.add_automation_rule_with_uuid(
-                    *rule_uuid,
-                    name.clone(),
-                    *event,
-                    cond,
-                    actions.clone(),
+                let mut rule = self.entity_from_sync(rule, links);
+                rule.id = self.add_automation_rule_with_uuid(
+                    rule.uuid,
+                    rule.name.clone(),
+                    rule.event,
+                    rule.condition.clone(),
+                    Vec::new(),
                 )?;
+                self.update_automation_rule(rule)?;
             }
-            WorkspaceCommand::UpdateAutomation {
-                rule_uuid,
-                name,
-                enabled,
-            } => {
-                let id = match self.automation_id_by_uuid(*rule_uuid) {
-                    Some(id) => id,
-                    None => {
-                        if is_remote {
-                            return Ok(());
-                        } else {
-                            return Err(CoreError::AutomationUuidNotFound(*rule_uuid));
-                        }
+            WorkspaceCommand::UpdateAutomation { rule, links } => {
+                let Some(id) = self.automation_id_by_uuid(rule.uuid) else {
+                    if is_remote {
+                        return Ok(());
                     }
+                    return Err(CoreError::AutomationUuidNotFound(rule.uuid));
                 };
-                if let Some(rule) = self.automations.get_mut(&id) {
-                    if let Some(n) = name {
-                        rule.name = n.clone();
-                    }
-                    if let Some(e) = enabled {
-                        rule.enabled = *e;
-                    }
+                let mut rule = self.entity_from_sync(rule, links);
+                rule.id = id;
+                self.update_automation_rule(rule)?;
+            }
+            WorkspaceCommand::CreateFormattingRule { rule, links } => {
+                if self.formatting_rule_id_by_uuid(rule.uuid).is_some() {
+                    return Ok(());
                 }
+                let mut rule = self.entity_from_sync(rule, links);
+                rule.id = self.add_formatting_rule_with_uuid(
+                    rule.uuid,
+                    rule.name.clone(),
+                    rule.condition.clone(),
+                    rule.style.clone(),
+                )?;
+                self.update_formatting_rule(rule)?;
+            }
+            WorkspaceCommand::UpdateFormattingRule { rule, links } => {
+                let Some(id) = self.formatting_rule_id_by_uuid(rule.uuid) else {
+                    if is_remote {
+                        return Ok(());
+                    }
+                    return Err(CoreError::FormattingRuleUuidNotFound(rule.uuid));
+                };
+                let mut rule = self.entity_from_sync(rule, links);
+                rule.id = id;
+                self.update_formatting_rule(rule)?;
+            }
+            WorkspaceCommand::DeleteFormattingRule { rule_uuid } => {
+                if let Some(id) = self.formatting_rule_id_by_uuid(*rule_uuid) {
+                    self.remove_formatting_rule(id)?;
+                }
+            }
+            WorkspaceCommand::SetFormattingRuleOrder { rule_uuids } => {
+                // Rules that the other device did not know stay at the end.
+                self.formatting_rules.sort_by_key(|rule| {
+                    rule_uuids
+                        .iter()
+                        .position(|uuid| *uuid == rule.uuid)
+                        .unwrap_or(usize::MAX)
+                });
             }
             WorkspaceCommand::DeleteAutomation { rule_uuid } => {
                 let id = match self.automation_id_by_uuid(*rule_uuid) {

@@ -2,8 +2,8 @@ use super::*;
 
 impl Workspace {
     /// Compares `self` against a prior state `before`, generating and appending `OperationRecord`s
-    /// to `pending_operations` for any tasks, contexts, flags, or views that were created, updated,
-    /// moved, or deleted. Returns the newly recorded operations.
+    /// to `pending_operations` for whatever was created, updated, moved, or deleted. Returns the newly
+    /// recorded operations.
     pub fn record_diff_operations(&mut self, before: &Workspace) -> Vec<OperationRecord> {
         self.ensure_v2_migration();
         let mut commands: Vec<WorkspaceCommand> = Vec::new();
@@ -469,6 +469,9 @@ impl Workspace {
                 });
             }
         }
+
+        // 8. Dashboards, automations and formatting rules
+        commands.extend(self.diff_dashboards_and_rules(before));
 
         // Every referenced entity must exist before an operation that assigns it.
         // In particular, a new task can depend on another new task whose ID sorts later.

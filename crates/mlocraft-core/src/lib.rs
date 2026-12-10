@@ -17,6 +17,7 @@ mod workspace_recurrence;
 mod workspace_reports;
 mod workspace_storage;
 mod workspace_sync;
+mod workspace_sync_links;
 mod workspace_tasks;
 mod workspace_tree;
 mod workspace_validation;

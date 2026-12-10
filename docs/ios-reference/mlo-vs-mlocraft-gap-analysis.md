@@ -22,6 +22,9 @@ Updated on December 10, 2026. The references are in the [screenshot catalog](REA
 - A task can inherit its dates from the nearest ancestors that have them, until it gets dates of its own or a recurrence. The one-time copying is still there.
 - The view editor edits every filter of a saved view: actions, status, text, dates, contexts, flags, goal, star, sorting, grouping and hierarchy.
 - Formatting rules style the titles in the task list, and have a screen in Settings. So do automations; notifications and sounds run on the phone, links and commands only on Desktop.
+- Other apps share text and links to the Inbox through the share sheet.
+- Reminders that are not completed can be copied to the Inbox from Settings. The import is one-way and on request.
+- A task or a template can be copied with its subtasks, and its dates moved.
 - Dashboards open from the menu as a list of panes. A task can be moved between the panes that change it.
 - Clearing nullable fields (M1) is fixed, including canceling the scheduled notification after a reminder is removed.
 
@@ -33,10 +36,8 @@ Updated on December 10, 2026. The references are in the [screenshot catalog](REA
 | Counters for all custom views | The default mode applies; individual settings are available only for the eight main views. |
 | Full appearance parity | No check of an exact match with MLO, of text and icon overlap, or of slider haptics. |
 | Geo-contexts / Nearby | No context coordinates and no CoreLocation filter. |
-| Apple Reminders | No EKReminder import. The existing Siri Shortcuts/App Intents are a separate feature. |
 | Several profiles | One workspace is used. App lock through LocalAuthentication already exists; there is no protection of individual profiles. |
-| Adding from other apps | No Share Extension. Siri Shortcuts, widgets and Quick Actions add tasks. |
 | Apple Watch | There is no separate target. An App Group does not share one local file between the iPhone and the watch; exchange needs a separate transport. |
-| Synchronization | Experimental custom HTTP Sync API. Dashboards, automations and formatting rules are not synced (R12 in the technical debt), and there is no screen for conflicts; S3 was not implemented in this check. |
+| Synchronization | Experimental custom HTTP Sync API. There is no screen for conflicts; S3 was not implemented in this check. |
 
 The triggers for deferred changes and the required regression checks are described in [technical-debt.md](../technical-debt.md).

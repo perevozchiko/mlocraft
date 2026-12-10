@@ -585,3 +585,247 @@ fn a_snapshot_keeps_this_devices_identity_and_queued_operations() {
     );
     rebased.validate().unwrap();
 }
+
+/// A workspace with entities whose IDs differ from those of `synced_source`.
+fn replica_with_other_ids() -> Workspace {
+    let mut replica = Workspace::new();
+    replica.create_context("Local").unwrap();
+    replica.create_flag("Local", FlagColor::default()).unwrap();
+    replica
+        .create_saved_view("Local", ViewFilter::default())
+        .unwrap();
+    replica.add_dashboard("Local", 1, Vec::new()).unwrap();
+    replica
+}
+
+fn send(source: &mut Workspace, before: &Workspace, replica: &mut Workspace) -> usize {
+    let operations = source.record_diff_operations(before);
+    // As they travel: through JSON.
+    let json = serde_json::to_string(&operations).unwrap();
+    let operations: Vec<OperationRecord> = serde_json::from_str(&json).unwrap();
+    assert!(replica.apply_remote_operations(&operations).is_empty());
+    replica.validate().unwrap();
+    operations.len()
+}
+
+#[test]
+fn dashboards_and_rules_reach_another_device_with_its_own_ids() {
+    let mut source = Workspace::new();
+    let mut replica = replica_with_other_ids();
+    let before = source.clone();
+    let home = source.create_context("Home").unwrap();
+    let red = source.create_flag("Red", FlagColor::default()).unwrap();
+    let view = source
+        .create_saved_view("View", ViewFilter::default())
+        .unwrap();
+    let pane = DashboardPane {
+        id: 1,
+        title: "Pane".into(),
+        target: DashboardViewTarget::Saved(view),
+        assign_flag_on_drop: Some(red),
+        assign_context_on_drop: Some(home),
+    };
+    let dashboard = source.add_dashboard("Board", 3, vec![pane]).unwrap();
+    let rule = source
+        .add_automation_rule(
+            "Rule",
+            AutomationEvent::TaskCompleted,
+            AutomationCondition {
+                has_context: Some(home),
+                has_flag: Some(red),
+                ..Default::default()
+            },
+            vec![
+                AutomationAction::SetFlag { flag: Some(red) },
+                AutomationAction::SetFlag { flag: None },
+                AutomationAction::AddContext { context: home },
+                AutomationAction::RemoveContext { context: home },
+            ],
+        )
+        .unwrap();
+    source
+        .add_formatting_rule(
+            "Style",
+            FormattingCondition {
+                flag: Some(red),
+                context: Some(home),
+                ..Default::default()
+            },
+            TaskTextStyle::default(),
+        )
+        .unwrap();
+    send(&mut source, &before, &mut replica);
+
+    let home_there = replica
+        .context_id_by_uuid(source.contexts[&home].uuid)
+        .unwrap();
+    let red_there = replica.flag_id_by_uuid(source.flags[&red].uuid).unwrap();
+    let view_there = replica.view_id_by_uuid(source.views[&view].uuid).unwrap();
+    assert_ne!((home_there, red_there, view_there), (home, red, view));
+
+    let copy = replica
+        .dashboard_by_uuid(source.dashboards[&dashboard].uuid)
+        .unwrap();
+    assert_ne!(copy.id, dashboard);
+    assert_eq!((copy.name.as_str(), copy.columns), ("Board", 3));
+    assert_eq!(copy.panes[0].target, DashboardViewTarget::Saved(view_there));
+    assert_eq!(copy.panes[0].assign_flag_on_drop, Some(red_there));
+    assert_eq!(copy.panes[0].assign_context_on_drop, Some(home_there));
+
+    let rule_uuid = source.automations[&rule].uuid;
+    let copy = replica.automation_by_uuid(rule_uuid).unwrap();
+    assert!(copy.enabled);
+    assert_eq!(copy.condition.has_context, Some(home_there));
+    assert_eq!(copy.condition.has_flag, Some(red_there));
+    assert_eq!(
+        copy.actions,
+        vec![
+            AutomationAction::SetFlag {
+                flag: Some(red_there)
+            },
+            AutomationAction::SetFlag { flag: None },
+            AutomationAction::AddContext {
+                context: home_there
+            },
+            AutomationAction::RemoveContext {
+                context: home_there
+            },
+        ]
+    );
+    let copy = &replica.formatting_rules[0];
+    assert!(copy.enabled);
+    assert_eq!(copy.condition.flag, Some(red_there));
+    assert_eq!(copy.condition.context, Some(home_there));
+
+    // Edits and deletions follow.
+    let before = source.clone();
+    source.dashboard_mut(dashboard).unwrap().hotkey = Some("b".into());
+    source.automation_rule_mut(rule).unwrap().enabled = false;
+    source.formatting_rules[0].style.bold = true;
+    assert_eq!(send(&mut source, &before, &mut replica), 3);
+    let uuid = source.dashboards[&dashboard].uuid;
+    assert_eq!(
+        replica.dashboard_by_uuid(uuid).unwrap().hotkey.as_deref(),
+        Some("b")
+    );
+    assert!(!replica.automation_by_uuid(rule_uuid).unwrap().enabled);
+    assert!(replica.formatting_rules[0].style.bold);
+
+    let before = source.clone();
+    source.remove_dashboard(dashboard).unwrap();
+    source.remove_automation_rule(rule).unwrap();
+    source.formatting_rules.clear();
+    assert_eq!(send(&mut source, &before, &mut replica), 3);
+    assert!(replica.dashboard_by_uuid(uuid).is_none());
+    assert!(replica.automations.is_empty() && replica.formatting_rules.is_empty());
+}
+
+#[test]
+fn a_rule_whose_condition_is_unknown_here_does_not_apply_to_other_tasks() {
+    let mut source = Workspace::new();
+    let mut replica = replica_with_other_ids();
+    let home = source.create_context("Home").unwrap();
+    let before = source.clone();
+    source
+        .add_automation_rule(
+            "Rule",
+            AutomationEvent::TaskCompleted,
+            AutomationCondition {
+                has_context: Some(home),
+                ..Default::default()
+            },
+            vec![
+                AutomationAction::AddContext { context: home },
+                AutomationAction::SetStarred { starred: true },
+            ],
+        )
+        .unwrap();
+    source
+        .add_formatting_rule(
+            "Style",
+            FormattingCondition {
+                context: Some(home),
+                ..Default::default()
+            },
+            TaskTextStyle::default(),
+        )
+        .unwrap();
+    // The replica never heard of the context, though it has one with that ID.
+    assert!(replica.contexts.contains_key(&home));
+    send(&mut source, &before, &mut replica);
+    let copy = replica.automations.values().next().unwrap();
+    assert!(!copy.enabled);
+    assert_eq!(copy.condition.has_context, None);
+    assert_eq!(
+        copy.actions,
+        vec![AutomationAction::SetStarred { starred: true }]
+    );
+    assert!(!replica.formatting_rules[0].enabled);
+}
+
+#[test]
+fn the_order_of_formatting_rules_is_synced() {
+    let mut source = Workspace::new();
+    let mut replica = Workspace::new();
+    let names = |workspace: &Workspace| -> Vec<String> {
+        let rules = workspace.formatting_rules.iter();
+        rules.map(|rule| rule.name.clone()).collect()
+    };
+    let add = |workspace: &mut Workspace, name: &str| {
+        workspace
+            .add_formatting_rule(
+                name,
+                FormattingCondition::default(),
+                TaskTextStyle::default(),
+            )
+            .unwrap()
+    };
+    let before = source.clone();
+    for name in ["A", "B", "C"] {
+        add(&mut source, name);
+    }
+    assert_eq!(send(&mut source, &before, &mut replica), 3);
+    assert_eq!(names(&replica), ["A", "B", "C"]);
+
+    // Removing the first rule and adding one at the end keeps the order of the others.
+    let before = source.clone();
+    source.formatting_rules.remove(0);
+    add(&mut source, "D");
+    assert_eq!(send(&mut source, &before, &mut replica), 2);
+    assert_eq!(names(&replica), ["B", "C", "D"]);
+
+    add(&mut replica, "Local");
+    let before = source.clone();
+    source.formatting_rules.reverse();
+    assert_eq!(send(&mut source, &before, &mut replica), 1);
+    assert_eq!(names(&replica), ["D", "C", "B", "Local"]);
+}
+
+#[test]
+fn defaults_are_the_same_on_every_device_and_are_not_sent() {
+    let mut source = Workspace::new();
+    let mut replica = Workspace::new();
+    replica.seed_defaults();
+    let before = source.clone();
+    source.seed_defaults();
+    assert_eq!(send(&mut source, &before, &mut replica), 0);
+    let uuids = |workspace: &Workspace| -> Vec<Uuid> {
+        let dashboards = workspace.dashboards.values().map(|d| d.uuid);
+        let automations = workspace.automations.values().map(|a| a.uuid);
+        let rules = workspace.formatting_rules.iter().map(|r| r.uuid);
+        dashboards.chain(automations).chain(rules).collect()
+    };
+    assert_eq!(uuids(&source).len(), 9);
+    assert_eq!(uuids(&source), uuids(&replica));
+
+    // An edit of one is sent, and so is bringing a deleted one back.
+    let before = source.clone();
+    let first = *source.dashboards.keys().next().unwrap();
+    let removed = source.dashboards.remove(&first).unwrap();
+    assert_eq!(send(&mut source, &before, &mut replica), 1);
+    assert_eq!(replica.dashboards.len(), 2);
+    let before = source.clone();
+    source.dashboards.insert(first, removed);
+    assert_eq!(send(&mut source, &before, &mut replica), 1);
+    assert_eq!(replica.dashboards.len(), 3);
+}
