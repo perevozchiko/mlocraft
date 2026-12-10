@@ -57,10 +57,27 @@ pub unsafe extern "C" fn mlocraft_update_task(
                     .map_err(|e| e.to_string())?;
             }
             if let Some(ref rec_opt) = edit.recurrence {
+                let current = ws.tasks.get(&id).and_then(|task| task.recurrence);
                 match rec_opt {
+                    // Setting a rule starts its schedule again from the due date, which
+                    // moves a monthly rule on the 31st to the 28th. Editors send the rule
+                    // with every edit, so leave an unchanged one alone.
+                    Some(dto) if current.as_ref().map(recurrence_to_dto).as_ref() == Some(dto) => {}
                     Some(dto) => {
-                        let (rule, end, reset_mode, trigger, create_completed_copy) =
+                        let (mut rule, end, reset_mode, trigger, create_completed_copy) =
                             dto_to_recurrence(dto);
+                        // The editor does not show the policy.
+                        if let Some(
+                            RecurrenceRule::Monthly { policy: kept, .. }
+                            | RecurrenceRule::Yearly { policy: kept, .. },
+                        ) = current.map(|recurrence| recurrence.rule)
+                        {
+                            if let RecurrenceRule::Monthly { policy, .. }
+                            | RecurrenceRule::Yearly { policy, .. } = &mut rule
+                            {
+                                *policy = kept;
+                            }
+                        }
                         ws.set_recurrence_options(
                             id,
                             Some(rule),

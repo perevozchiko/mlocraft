@@ -448,6 +448,55 @@ fn reordering_or_renaming_views_preserves_hidden_filter_and_hotkey() {
 }
 
 #[test]
+fn saving_a_task_keeps_the_schedule_of_its_unchanged_recurrence() {
+    let path = std::env::temp_dir().join(format!("mlocraft-schedule-{}.json", Uuid::new_v4()));
+    let mut workspace = Workspace::new();
+    let id = workspace
+        .create_task(None, TaskKind::Task, "Monthly")
+        .unwrap();
+    let day = |month, day| NaiveDate::from_ymd_opt(2026, month, day).unwrap();
+    workspace
+        .set_dates(
+            id,
+            TaskDates {
+                due: Some(day(1, 31)),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let rule = RecurrenceRule::Monthly {
+        every: 1,
+        policy: InvalidDatePolicy::ClampToLastDay,
+    };
+    workspace.set_recurrence(id, Some(rule)).unwrap();
+    workspace.complete_task_at(id, day(1, 31)).unwrap();
+    assert_eq!(workspace.tasks[&id].dates.due, Some(day(2, 28)));
+    workspace.save_json(&path).unwrap();
+    let mut handle = Handle {
+        path: path.clone(),
+        workspace,
+        history: UndoHistory::default(),
+    };
+    let recurrence = recurrence_to_dto(handle.workspace.tasks[&id].recurrence.as_ref().unwrap());
+    let edit = serde_json::json!({
+        "title": "Renamed", "notes": "", "start": null, "due": "2026-02-28",
+        "contexts": [], "flag": null, "recurrence": recurrence
+    });
+    let edit = CString::new(edit.to_string()).unwrap();
+    let mut error = std::ptr::null_mut();
+    assert!(unsafe { mlocraft_update_task(&mut handle, id.0, edit.as_ptr(), &mut error) });
+    handle.workspace.complete_task_at(id, day(2, 28)).unwrap();
+    assert_eq!(handle.workspace.tasks[&id].title, "Renamed");
+    assert_eq!(
+        handle.workspace.tasks[&id].dates.due,
+        Some(day(3, 31)),
+        "the schedule stays on the 31st"
+    );
+    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_file(path.with_extension("json.bak"));
+}
+
+#[test]
 fn weekly_days_round_trip_between_the_editor_and_the_core() {
     let dto: RecurrenceDTO =
         serde_json::from_str(r#"{"frequency":"weekly","every":2,"weekdays":[5,1]}"#).unwrap();
