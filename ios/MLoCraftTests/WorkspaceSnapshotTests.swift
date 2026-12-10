@@ -1068,6 +1068,38 @@ final class WorkspaceSnapshotTests: XCTestCase {
     }
 
     @MainActor
+    func testDashboardsShowTasksAndMoveThemBetweenPanes() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = WorkspaceStore(fileURL: folder.appendingPathComponent("workspace.json"))
+        let task = try XCTUnwrap(store.createTask(title: "Call Anna"))
+        let view = try XCTUnwrap(store.saveView(id: nil, name: "Mine", onlyNextActions: false))
+        var dashboard = Dashboard()
+        dashboard.name = "Board"
+        dashboard.panes = [
+            DashboardPane(id: 1, title: "Mine", target: .saved(view)),
+            DashboardPane(id: 2, title: "", target: .section("starred")),
+        ]
+
+        let id = try XCTUnwrap(store.saveDashboard(dashboard))
+        func saved() throws -> Dashboard { try XCTUnwrap(store.snapshot.dashboards?.first { $0.id == id }) }
+        XCTAssertEqual(try saved().panes.map(\.target), dashboard.panes.map(\.target))
+        XCTAssertEqual(try saved().panes[0].taskIDs, [task])
+        XCTAssertEqual(try saved().panes[1].taskIDs, [])
+        XCTAssertTrue(try saved().panes[1].acceptsTasks)
+        XCTAssertTrue(store.moveTask(task, toPane: 1, of: id))
+        XCTAssertEqual(try saved().panes[1].taskIDs, [task])
+
+        var renamed = try saved()
+        renamed.name = "Renamed"
+        XCTAssertEqual(store.saveDashboard(renamed), id)
+        XCTAssertEqual(try saved().name, "Renamed")
+        XCTAssertTrue(store.deleteDashboard(id: id))
+        XCTAssertNil(store.snapshot.dashboards?.first { $0.id == id })
+    }
+
+    @MainActor
     func testAutomationsKeepEveryActionAndRunOnCompletion() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

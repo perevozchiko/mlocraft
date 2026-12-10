@@ -399,6 +399,69 @@ struct ExecutedAutomationAction: Decodable, Equatable {
     }
 }
 
+/// The core's `DashboardViewTarget`: a section of the app, by its JSON name, or a saved view.
+enum DashboardTarget: Codable, Hashable {
+    case section(String)
+    case saved(UInt64)
+
+    static let sections = [
+        "outline", "inbox", "actions", "projects", "goals", "starred", "review", "due_soon",
+        "completed_recently", "modified_recently", "trash",
+    ]
+
+    private enum CodingKeys: String, CodingKey { case saved }
+
+    init(from decoder: Decoder) throws {
+        if let section = try? decoder.singleValueContainer().decode(String.self) {
+            self = .section(section)
+        } else {
+            self = .saved(try decoder.container(keyedBy: CodingKeys.self).decode(UInt64.self, forKey: .saved))
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        switch self {
+        case .section(let name):
+            var container = encoder.singleValueContainer()
+            try container.encode(name)
+        case .saved(let id):
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(id, forKey: .saved)
+        }
+    }
+}
+
+/// The core's `DashboardPane`, with the tasks it shows in a snapshot.
+struct DashboardPane: Codable, Equatable, Identifiable {
+    var id: UInt64
+    var title: String
+    var target: DashboardTarget
+    var assignFlagOnDrop: UInt64?
+    var assignContextOnDrop: UInt64?
+    var taskIDs: [UInt64]?
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, target
+        case assignFlagOnDrop = "assign_flag_on_drop"
+        case assignContextOnDrop = "assign_context_on_drop"
+        case taskIDs = "task_ids"
+    }
+
+    /// Whether moving a task here changes it.
+    var acceptsTasks: Bool {
+        assignFlagOnDrop != nil || assignContextOnDrop != nil ||
+            [.section("inbox"), .section("starred"), .section("completed_recently")].contains(target)
+    }
+}
+
+/// The core's `Dashboard`. The ID 0 is a dashboard that is not saved yet.
+struct Dashboard: Codable, Equatable, Identifiable {
+    var id: UInt64 = 0
+    var name = ""
+    var columns = 2
+    var panes: [DashboardPane] = []
+}
+
 /// The core's `ViewFilter`. Choices are the core's JSON names.
 struct ViewFilter: Codable, Equatable {
     var statuses: [String]?
@@ -536,13 +599,14 @@ struct WorkspaceSnapshot: Decodable {
     let flags: [FlagItem]
     var formattingRules: [FormattingRule]? = nil
     var automations: [AutomationRule]? = nil
+    var dashboards: [Dashboard]? = nil
     enum CodingKeys: String, CodingKey {
         case tasks, roots, inbox, views, contexts, flags
         case inboxTasks = "inbox_tasks"
         case activeActions = "active_actions"
         case pendingReviews = "pending_reviews"
         case formattingRules = "formatting_rules"
-        case automations
+        case automations, dashboards
     }
     static let empty = WorkspaceSnapshot(tasks: [], roots: [], inbox: nil, inboxTasks: [], activeActions: [], pendingReviews: nil, views: [], contexts: [], flags: [])
     var byID: [UInt64: TaskItem] { Dictionary(uniqueKeysWithValues: tasks.map { ($0.id, $0) }) }

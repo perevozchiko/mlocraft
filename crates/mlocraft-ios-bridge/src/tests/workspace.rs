@@ -448,6 +448,72 @@ fn reordering_or_renaming_views_preserves_hidden_filter_and_hotkey() {
 }
 
 #[test]
+fn dashboards_are_edited_and_move_tasks_between_their_panes() {
+    let path = std::env::temp_dir().join(format!("mlocraft-dash-{}.json", Uuid::new_v4()));
+    let mut workspace = Workspace::new();
+    let id = workspace.create_task(None, TaskKind::Task, "Task").unwrap();
+    workspace.save_json(&path).unwrap();
+    let mut handle = Handle {
+        path: path.clone(),
+        workspace,
+        history: UndoHistory::default(),
+    };
+    let mut error = std::ptr::null_mut();
+    let mut dashboard = 0;
+    let mut save = |handle: &mut Handle, value: &serde_json::Value, out: &mut u64| {
+        let json = CString::new(value.to_string()).unwrap();
+        unsafe { mlocraft_save_dashboard(handle, json.as_ptr(), out, &mut error) }
+    };
+    let snapshot = |handle: &Handle| {
+        let mut error = std::ptr::null_mut();
+        let json = unsafe { mlocraft_snapshot(handle, 2026, 3, 1, &mut error) };
+        let value: serde_json::Value =
+            serde_json::from_str(unsafe { CStr::from_ptr(json) }.to_str().unwrap()).unwrap();
+        unsafe { mlocraft_string_free(json) };
+        value["dashboards"].clone()
+    };
+    let mut value = serde_json::json!({"id": 0, "name": "Board", "columns": 2, "panes": [
+        {"id": 1, "title": "All", "target": "outline"},
+        {"id": 2, "title": "Stars", "target": "starred"},
+        {"id": 3, "title": "View", "target": {"saved": 7}}
+    ]});
+    assert!(save(&mut handle, &value, &mut dashboard));
+    assert_ne!(dashboard, 0);
+    let panes = snapshot(&handle)[0]["panes"].clone();
+    assert_eq!(panes[0]["task_ids"], serde_json::json!([id.0]));
+    assert_eq!(panes[1]["task_ids"], serde_json::json!([]));
+    assert_eq!(panes[2]["target"], serde_json::json!({"saved": 7}));
+
+    let mut error_2 = std::ptr::null_mut();
+    assert!(unsafe { mlocraft_move_task_to_pane(&mut handle, id.0, dashboard, 1, &mut error_2) });
+    assert_eq!(
+        snapshot(&handle)[0]["panes"][1]["task_ids"],
+        serde_json::json!([id.0])
+    );
+    assert!(!unsafe { mlocraft_move_task_to_pane(&mut handle, id.0, dashboard, 9, &mut error_2) });
+    unsafe { mlocraft_string_free(error_2) };
+
+    // Editing keeps the identity and the hotkey, which the editor does not show.
+    let key = DashboardId(dashboard);
+    handle.workspace.dashboard_mut(key).unwrap().hotkey = Some("F1".into());
+    handle.workspace.save_json(&path).unwrap();
+    let uuid = handle.workspace.dashboard(key).unwrap().uuid;
+    value["id"] = dashboard.into();
+    value["name"] = "Renamed".into();
+    let mut same = 0;
+    assert!(save(&mut handle, &value, &mut same));
+    assert_eq!(same, dashboard);
+    let saved = handle.workspace.dashboard(key).unwrap();
+    assert_eq!((saved.uuid, saved.hotkey.as_deref()), (uuid, Some("F1")));
+    assert_eq!(saved.name, "Renamed");
+    let mut error_3 = std::ptr::null_mut();
+    assert!(unsafe { mlocraft_delete_dashboard(&mut handle, dashboard, &mut error_3) });
+    assert!(handle.workspace.dashboards.is_empty());
+    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_file(path.with_extension("json.bak"));
+}
+
+#[test]
 fn automations_are_edited_as_a_list_and_run_when_a_task_is_completed() {
     let path = std::env::temp_dir().join(format!("mlocraft-autom-{}.json", Uuid::new_v4()));
     let mut workspace = Workspace::new();

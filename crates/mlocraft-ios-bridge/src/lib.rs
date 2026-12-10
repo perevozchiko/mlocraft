@@ -2,10 +2,11 @@
 use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
 use mlocraft_core::{
     ActionBlocker, ActionQueryMode, ArchiveOptions, ArchiveScope, AutomationRule, ContextId,
-    DependencyMode, DependencyRule, DropPosition, FlagId, FormattingRule, GoalKind,
-    InvalidDatePolicy, OperationRecord, ProjectMode, Recurrence, RecurrenceEnd, RecurrenceRule,
-    RecurrenceTrigger, SubtaskResetMode, TaskDates, TaskId, TaskKind, TaskTextStyle, UndoHistory,
-    Uuid, ViewFilter, ViewGroup, ViewId, WeekdaySet, Workspace, FILE_VERSION,
+    Dashboard, DashboardId, DashboardPane, DependencyMode, DependencyRule, DropPosition, FlagId,
+    FormattingRule, GoalKind, InvalidDatePolicy, OperationRecord, ProjectMode, Recurrence,
+    RecurrenceEnd, RecurrenceRule, RecurrenceTrigger, SubtaskResetMode, TaskDates, TaskId,
+    TaskKind, TaskTextStyle, UndoHistory, Uuid, ViewFilter, ViewGroup, ViewId, WeekdaySet,
+    Workspace, FILE_VERSION,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -206,6 +207,21 @@ struct FlagDTO<'a> {
     hidden: bool,
 }
 #[derive(Serialize)]
+struct DashboardDTO<'a> {
+    id: DashboardId,
+    name: &'a str,
+    columns: usize,
+    panes: Vec<DashboardPaneDTO<'a>>,
+}
+
+#[derive(Serialize)]
+struct DashboardPaneDTO<'a> {
+    #[serde(flatten)]
+    pane: &'a DashboardPane,
+    task_ids: Vec<TaskId>,
+}
+
+#[derive(Serialize)]
 struct Snapshot<'a> {
     tasks: Vec<TaskDTO<'a>>,
     roots: &'a [TaskId],
@@ -216,6 +232,7 @@ struct Snapshot<'a> {
     views: Vec<ViewDTO<'a>>,
     formatting_rules: &'a [FormattingRule],
     automations: Vec<&'a AutomationRule>,
+    dashboards: Vec<DashboardDTO<'a>>,
     contexts: Vec<ContextDTO<'a>>,
     flags: Vec<FlagDTO<'a>>,
 }

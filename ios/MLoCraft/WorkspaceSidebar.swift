@@ -10,6 +10,7 @@ struct WorkspaceSidebar: View {
     @Binding var showingSavedViews: Bool
     @Binding var showingSettings: Bool
     @Binding var showingStatistics: Bool
+    @Binding var dashboardRoute: DashboardRoute?
     @Binding var importing: Bool
     @Binding var captureRoute: CaptureRoute?
     @Binding var shareDocument: ShareDocument?
@@ -108,6 +109,37 @@ struct WorkspaceSidebar: View {
                     ForEach(store.snapshot.flags.filter { !$0.hidden }) { flag in
                         sidebarButton(flag.name, icon: "flag.fill", iconColor: flagColor(flag.color), count: store.snapshot.count(forFlag: flag.id), key: "flag:\(flag.id)")
                     }
+                }
+
+                HStack {
+                    Text("DASHBOARDS").font(.caption.bold()).foregroundStyle(.gray)
+                    Spacer()
+                    Button {
+                        menuOpen = false
+                        dashboardRoute = DashboardRoute(id: 0)
+                    } label: {
+                        Image(systemName: "plus").foregroundStyle(.gray)
+                    }
+                    .accessibilityLabel("New dashboard")
+                    .accessibilityIdentifier("newDashboard")
+                }
+                .padding(.top, 14)
+                ForEach(store.snapshot.dashboards ?? []) { dashboard in
+                    Button {
+                        menuOpen = false
+                        dashboardRoute = DashboardRoute(id: dashboard.id)
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "square.grid.2x2").frame(width: 20)
+                            Text(dashboard.name).font(.subheadline)
+                            Spacer()
+                        }
+                        .padding(.vertical, 9)
+                        .padding(.horizontal, 8)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("dashboard-\(dashboard.id)")
                 }
             }
             .padding(16)

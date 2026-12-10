@@ -571,6 +571,33 @@ final class WorkspaceStore: ObservableObject {
         }
     }
 
+    @discardableResult
+    func saveDashboard(_ dashboard: Dashboard) -> UInt64? {
+        var edited = dashboard
+        for index in edited.panes.indices { edited.panes[index].taskIDs = nil }
+        do {
+            let json = String(decoding: try JSONEncoder().encode(edited), as: UTF8.self)
+            var id: UInt64 = 0
+            let success = perform { handle, error in
+                json.withCString { mlocraft_save_dashboard(handle, $0, &id, error) }
+            }
+            return success ? id : nil
+        } catch {
+            errorMessage = error.localizedDescription
+            return nil
+        }
+    }
+
+    @discardableResult
+    func deleteDashboard(id: UInt64) -> Bool {
+        perform { mlocraft_delete_dashboard($0, id, $1) }
+    }
+
+    @discardableResult
+    func moveTask(_ id: UInt64, toPane pane: Int, of dashboard: UInt64) -> Bool {
+        perform { mlocraft_move_task_to_pane($0, id, dashboard, pane, $1) }
+    }
+
     /// Saves all the automations.
     @discardableResult
     func saveAutomations(_ rules: [AutomationRule]) -> Bool {

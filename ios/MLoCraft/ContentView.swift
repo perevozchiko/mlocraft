@@ -74,6 +74,7 @@ struct ContentView: View {
     @State private var showingSavedViews = false
     @State private var showingSettings = false
     @State private var showingStatistics = false
+    @State private var dashboardRoute: DashboardRoute?
     @ObservedObject private var viewsConfig = ViewsConfigManager.shared
     @StateObject private var calendarEvents = CalendarEventsManager.shared
     @State private var rowTextSize: CGFloat = 16
@@ -261,6 +262,9 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showingStatistics) {
             WorkspaceStatisticsSheet(store: store)
+        }
+        .sheet(item: $dashboardRoute) { route in
+            DashboardSheet(route: route).environmentObject(store)
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
             switch result {
@@ -1417,6 +1421,7 @@ struct ContentView: View {
             showingSavedViews: $showingSavedViews,
             showingSettings: $showingSettings,
             showingStatistics: $showingStatistics,
+            dashboardRoute: $dashboardRoute,
             importing: $importing,
             captureRoute: $captureRoute,
             shareDocument: $shareDocument,

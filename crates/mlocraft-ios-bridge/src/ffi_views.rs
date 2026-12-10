@@ -637,6 +637,91 @@ pub unsafe extern "C" fn mlocraft_set_automations(
     })
 }
 
+/// Saves a dashboard given as JSON. The ID 0 is a new dashboard.
+///
+/// # Safety
+/// The handle is exclusively accessed; `json` is a valid UTF-8 C string; output pointers are writable or null.
+#[no_mangle]
+pub unsafe extern "C" fn mlocraft_save_dashboard(
+    handle: *mut Handle,
+    json: *const c_char,
+    out_id: *mut u64,
+    out_error: *mut *mut c_char,
+) -> bool {
+    guard(false, out_error, || {
+        let mut dashboard: Dashboard = match input(json)
+            .and_then(|value| serde_json::from_str(&value).map_err(|e| e.to_string()))
+        {
+            Ok(dashboard) => dashboard,
+            Err(message) => {
+                error(out_error, &message);
+                return false;
+            }
+        };
+        let mut id = dashboard.id;
+        let saved = apply(handle, out_error, |ws| {
+            if id == DashboardId(0) {
+                id = ws
+                    .add_dashboard(dashboard.name, dashboard.columns, dashboard.panes)
+                    .map_err(|e| e.to_string())?;
+                return Ok(());
+            }
+            // The editor does not show these.
+            let current = ws.dashboard(id).map_err(|e| e.to_string())?;
+            dashboard.uuid = current.uuid;
+            dashboard.hotkey = current.hotkey.clone();
+            ws.update_dashboard(dashboard).map_err(|e| e.to_string())
+        });
+        if saved && !out_id.is_null() {
+            *out_id = id.0;
+        }
+        saved
+    })
+}
+
+/// # Safety
+/// The handle is exclusively accessed and error pointer is writable or null.
+#[no_mangle]
+pub unsafe extern "C" fn mlocraft_delete_dashboard(
+    handle: *mut Handle,
+    id: u64,
+    out_error: *mut *mut c_char,
+) -> bool {
+    guard(false, out_error, || {
+        apply(handle, out_error, |ws| {
+            ws.remove_dashboard(DashboardId(id))
+                .map_err(|e| e.to_string())
+        })
+    })
+}
+
+/// Moves a task to the pane at `pane` of a dashboard, with what the pane does to it.
+///
+/// # Safety
+/// The handle is exclusively accessed and error pointer is writable or null.
+#[no_mangle]
+pub unsafe extern "C" fn mlocraft_move_task_to_pane(
+    handle: *mut Handle,
+    task: u64,
+    dashboard: u64,
+    pane: usize,
+    out_error: *mut *mut c_char,
+) -> bool {
+    guard(false, out_error, || {
+        apply(handle, out_error, |ws| {
+            let pane = ws
+                .dashboard(DashboardId(dashboard))
+                .map_err(|e| e.to_string())?
+                .panes
+                .get(pane)
+                .cloned()
+                .ok_or("the dashboard has no such pane")?;
+            ws.move_task_to_pane(TaskId(task), &pane, None)
+                .map_err(|e| e.to_string())
+        })
+    })
+}
+
 /// # Safety
 /// The handle is exclusively accessed; `out_count` is writable or null; error pointer is writable or null.
 #[no_mangle]

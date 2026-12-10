@@ -38,6 +38,9 @@ bool mlocraft_save_view(MLoCraftHandle *handle, const char *json, uint64_t *out_
 bool mlocraft_delete_saved_view(MLoCraftHandle *handle, uint64_t id, char **out_error);
 bool mlocraft_set_formatting_rules(MLoCraftHandle *handle, const char *json, char **out_error);
 bool mlocraft_set_automations(MLoCraftHandle *handle, const char *json, char **out_error);
+bool mlocraft_save_dashboard(MLoCraftHandle *handle, const char *json, uint64_t *out_id, char **out_error);
+bool mlocraft_delete_dashboard(MLoCraftHandle *handle, uint64_t id, char **out_error);
+bool mlocraft_move_task_to_pane(MLoCraftHandle *handle, uint64_t task, uint64_t dashboard, size_t pane, char **out_error);
 bool mlocraft_empty_trash(MLoCraftHandle *handle, uint64_t *out_count, char **out_error);
 bool mlocraft_archive_completed(MLoCraftHandle *handle, uint64_t *out_count, char **out_error);
 bool mlocraft_archive_preview(const MLoCraftHandle *handle, const char *options_json, uint64_t *out_count, char **out_error);

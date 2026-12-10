@@ -179,6 +179,23 @@ pub unsafe extern "C" fn mlocraft_snapshot(
                 views: views?,
                 formatting_rules: ws.formatting_rules(),
                 automations: ws.automations.values().collect(),
+                dashboards: ws
+                    .dashboards
+                    .values()
+                    .map(|dashboard| DashboardDTO {
+                        id: dashboard.id,
+                        name: &dashboard.name,
+                        columns: dashboard.columns,
+                        panes: dashboard
+                            .panes
+                            .iter()
+                            .map(|pane| DashboardPaneDTO {
+                                pane,
+                                task_ids: ws.query_dashboard_target(&pane.target, today),
+                            })
+                            .collect(),
+                    })
+                    .collect(),
                 contexts: ws
                     .contexts
                     .values()
