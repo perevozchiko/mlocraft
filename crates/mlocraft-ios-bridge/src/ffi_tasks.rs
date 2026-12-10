@@ -297,6 +297,7 @@ pub unsafe extern "C" fn mlocraft_edit_details(
                 .get(&TaskId(id))
                 .ok_or("task does not exist")?
                 .dates;
+            dates.inherit &= dates.due == due;
             dates.due = due;
             ws.set_dates(TaskId(id), dates).map_err(|e| e.to_string())
         })

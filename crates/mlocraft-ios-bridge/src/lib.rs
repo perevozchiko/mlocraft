@@ -147,6 +147,7 @@ struct TaskDTO<'a> {
     due: Option<NaiveDate>,
     start_time: Option<NaiveTime>,
     due_time: Option<NaiveTime>,
+    inherit_dates: bool,
     contexts: &'a BTreeSet<ContextId>,
     flag: Option<FlagId>,
     starred: bool,
@@ -225,6 +226,7 @@ struct TaskEdit {
     start_time: Option<Option<NaiveTime>>,
     #[serde(default, deserialize_with = "deserialize_nullable_option")]
     due_time: Option<Option<NaiveTime>>,
+    inherit_dates: Option<bool>,
     contexts: BTreeSet<ContextId>,
     flag: Option<FlagId>,
     #[serde(default, deserialize_with = "deserialize_nullable_option")]

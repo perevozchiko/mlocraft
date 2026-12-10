@@ -31,7 +31,14 @@ impl DesktopApp {
             egui::Frame::new()
                 .inner_margin(egui::Margin::symmetric(8, 6))
                 .show(ui, |ui| {
-                    ui.checkbox(&mut self.inherit_parent_dates, "Inherit parent dates");
+                    let can_inherit = snapshot.current_parent.is_some() && recurrence.is_none();
+                    let inherit = ui.add_enabled(
+                        can_inherit,
+                        egui::Checkbox::new(&mut self.inherit_parent_dates, "Inherit parent dates"),
+                    );
+                    if inherit.changed() {
+                        self.update_date_inheritance(id);
+                    }
 
                     // Quick links row: `today   next day   next week`
                     ui.horizontal(|ui| {

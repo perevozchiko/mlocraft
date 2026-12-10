@@ -373,6 +373,10 @@ pub struct TaskDates {
     /// overdue from the next day.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub due_time: Option<NaiveTime>,
+    /// The start and due dates follow the nearest ancestors that have them. They are
+    /// stored like any others, so a version that does not know this reads them too.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub inherit: bool,
 }
 
 /// Specifies how a calendar rule handles a missing day, such as February 29

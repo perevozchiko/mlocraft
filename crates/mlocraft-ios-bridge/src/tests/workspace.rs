@@ -448,6 +448,57 @@ fn reordering_or_renaming_views_preserves_hidden_filter_and_hotkey() {
 }
 
 #[test]
+fn a_task_inherits_dates_until_it_is_given_its_own() {
+    let path = std::env::temp_dir().join(format!("mlocraft-inherit-{}.json", Uuid::new_v4()));
+    let mut workspace = Workspace::new();
+    let parent = workspace
+        .create_task(None, TaskKind::Project, "Project")
+        .unwrap();
+    let id = workspace
+        .create_task(Some(parent), TaskKind::Task, "Task")
+        .unwrap();
+    let due = NaiveDate::from_ymd_opt(2026, 3, 2);
+    workspace
+        .set_dates(
+            parent,
+            TaskDates {
+                due,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    workspace.save_json(&path).unwrap();
+    let mut handle = Handle {
+        path: path.clone(),
+        workspace,
+        history: UndoHistory::default(),
+    };
+    let mut edit = serde_json::json!({
+        "title": "Task", "notes": "", "start": null, "due": null, "contexts": [],
+        "flag": null, "inherit_dates": true
+    });
+    let mut dates_after = |edit: &serde_json::Value| {
+        let json = CString::new(edit.to_string()).unwrap();
+        let mut error = std::ptr::null_mut();
+        assert!(unsafe { mlocraft_update_task(&mut handle, id.0, json.as_ptr(), &mut error) });
+        let dates = Workspace::load_json(&path).unwrap().tasks[&id].dates;
+        (dates.inherit, dates.due)
+    };
+    assert_eq!(dates_after(&edit), (true, due));
+    // An edit of something else keeps it; a new date ends it.
+    edit.as_object_mut().unwrap().remove("inherit_dates");
+    edit["due"] = "2026-03-02".into();
+    assert_eq!(dates_after(&edit), (true, due));
+    edit["due"] = "2026-03-05".into();
+    assert_eq!(
+        dates_after(&edit),
+        (false, NaiveDate::from_ymd_opt(2026, 3, 5))
+    );
+    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_file(path.with_extension("json.bak"));
+}
+
+#[test]
 fn task_times_can_be_set_kept_and_cleared() {
     let path = std::env::temp_dir().join(format!("mlocraft-times-{}.json", Uuid::new_v4()));
     let mut workspace = Workspace::new();

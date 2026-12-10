@@ -23,11 +23,17 @@ pub unsafe extern "C" fn mlocraft_update_task(
             let id = TaskId(id);
             ws.set_title(id, edit.title).map_err(|e| e.to_string())?;
             ws.set_notes(id, edit.notes).map_err(|e| e.to_string())?;
-            let mut dates = ws.tasks.get(&id).ok_or("task does not exist")?.dates;
+            let current = ws.tasks.get(&id).ok_or("task does not exist")?.dates;
+            let mut dates = current;
             dates.start = edit.start;
             dates.due = edit.due;
             dates.start_time = edit.start_time.unwrap_or(dates.start_time);
             dates.due_time = edit.due_time.unwrap_or(dates.due_time);
+            // Dates of its own end the inheritance, unless the edit is about it.
+            dates.inherit = match edit.inherit_dates {
+                Some(inherit) => inherit,
+                None => dates.inherit && dates == current,
+            };
             ws.set_dates(id, dates).map_err(|e| e.to_string())?;
             ws.set_task_contexts(id, edit.contexts)
                 .map_err(|e| e.to_string())?;
@@ -102,6 +108,12 @@ pub unsafe extern "C" fn mlocraft_update_task(
                         .map_err(|e| e.to_string())?;
                     }
                 }
+            }
+            // The recurrence that kept the task from inheriting may just have been removed.
+            if edit.inherit_dates == Some(true) {
+                let mut dates = ws.tasks.get(&id).ok_or("task does not exist")?.dates;
+                dates.inherit = true;
+                ws.set_dates(id, dates).map_err(|e| e.to_string())?;
             }
             if let Some(ref new_deps) = edit.dependencies {
                 let current_deps: Vec<TaskId> = ws

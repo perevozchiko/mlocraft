@@ -20,6 +20,7 @@ struct TaskEditCommand: Encodable {
     let due: String?
     var start_time: String?? = nil
     var due_time: String?? = nil
+    var inherit_dates: Bool? = nil
     let contexts: [UInt64]
     let flag: UInt64?
     let reminder_at: String??
@@ -41,7 +42,7 @@ struct TaskEditCommand: Encodable {
     let kind: TaskKind?
 
     enum CodingKeys: String, CodingKey {
-        case title, notes, start, due, start_time, due_time, contexts, flag
+        case title, notes, start, due, start_time, due_time, inherit_dates, contexts, flag
         case reminder_at
         case importance, urgency, starred
         case effort_points, project_mode, recurrence
@@ -62,6 +63,7 @@ struct TaskEditCommand: Encodable {
         // Left out, a time stays; null clears it.
         if let start_time { try container.encode(start_time, forKey: .start_time) }
         if let due_time { try container.encode(due_time, forKey: .due_time) }
+        try container.encodeIfPresent(inherit_dates, forKey: .inherit_dates)
         try container.encode(contexts, forKey: .contexts)
         try container.encode(flag, forKey: .flag)
         if let r = reminder_at {

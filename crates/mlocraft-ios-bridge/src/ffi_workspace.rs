@@ -92,6 +92,7 @@ pub unsafe extern "C" fn mlocraft_snapshot(
                         due: task.dates.due,
                         start_time: task.dates.start_time,
                         due_time: task.dates.due_time,
+                        inherit_dates: task.dates.inherit,
                         contexts: &task.contexts,
                         flag: task.flag,
                         starred: task.starred,

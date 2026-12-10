@@ -697,3 +697,149 @@ fn old_json_without_advanced_recurrence_fields_round_trip() {
     assert!(!rec.create_completed_copy);
     decoded.validate().unwrap();
 }
+
+#[test]
+fn inherited_dates_follow_the_nearest_dated_ancestors() {
+    let mut ws = Workspace::new();
+    let day = |day| NaiveDate::from_ymd_opt(2026, 5, day).unwrap();
+    let project = ws.create_task(None, TaskKind::Project, "Project").unwrap();
+    let stage = ws
+        .create_task(Some(project), TaskKind::Project, "Stage")
+        .unwrap();
+    let task = ws.create_task(Some(stage), TaskKind::Task, "Task").unwrap();
+    let dated = |start, due| TaskDates {
+        start: Some(day(start)),
+        due: Some(day(due)),
+        ..Default::default()
+    };
+    let dates = |ws: &Workspace, id: TaskId| (ws.tasks[&id].dates.start, ws.tasks[&id].dates.due);
+    let inherit = TaskDates {
+        inherit: true,
+        ..Default::default()
+    };
+    ws.set_dates(project, dated(1, 10)).unwrap();
+    ws.set_dates(task, inherit).unwrap();
+    assert_eq!(dates(&ws, task), (Some(day(1)), Some(day(10))));
+    assert_eq!(dates(&ws, stage), (None, None), "only the task inherits");
+
+    // A nearer ancestor with a due date of its own wins; the start still comes from above.
+    let due_time = chrono::NaiveTime::from_hms_opt(18, 0, 0);
+    ws.set_dates(
+        stage,
+        TaskDates {
+            due: Some(day(8)),
+            due_time,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(dates(&ws, task), (Some(day(1)), Some(day(8))));
+    assert_eq!(ws.tasks[&task].dates.due_time, due_time);
+    // Ancestors that contradict each other do not make invalid dates.
+    ws.set_dates(project, dated(9, 10)).unwrap();
+    assert_eq!(dates(&ws, task), (Some(day(8)), Some(day(8))));
+    ws.validate().unwrap();
+
+    // Moving the branch, also out of the project, follows the new place.
+    ws.set_dates(stage, Default::default()).unwrap();
+    let other = ws.create_task(None, TaskKind::Project, "Other").unwrap();
+    ws.set_dates(other, dated(20, 25)).unwrap();
+    ws.move_task(stage, Some(other), 0).unwrap();
+    assert_eq!(dates(&ws, task), (Some(day(20)), Some(day(25))));
+
+    // A completed task keeps its dates until it is reopened.
+    ws.complete_task_at(task, day(21)).unwrap();
+    ws.set_dates(other, dated(22, 27)).unwrap();
+    assert_eq!(dates(&ws, task), (Some(day(20)), Some(day(25))));
+    ws.set_status_at(task, TaskStatus::Active, day(22)).unwrap();
+    assert_eq!(dates(&ws, task), (Some(day(22)), Some(day(27))));
+
+    // Own dates and a recurrence end the inheritance.
+    ws.batch_set_due_date(&[task], Some(day(26))).unwrap();
+    assert!(!ws.tasks[&task].dates.inherit);
+    ws.set_dates(task, inherit).unwrap();
+    ws.set_recurrence(task, Some(RecurrenceRule::Daily { every: 1 }))
+        .unwrap();
+    assert!(!ws.tasks[&task].dates.inherit);
+    ws.set_dates(other, dated(1, 2)).unwrap();
+    assert_eq!(dates(&ws, task), (Some(day(22)), Some(day(27))));
+    ws.validate().unwrap();
+}
+
+#[test]
+fn inherited_dates_follow_a_recurring_parent_and_reach_other_devices() {
+    let initial = Workspace::new();
+    let mut source = initial.clone();
+    let day = |day| NaiveDate::from_ymd_opt(2026, 5, day).unwrap();
+    // The child has the lower ID, so its dates are synced before its parent's.
+    let child = source.create_task(None, TaskKind::Task, "Child").unwrap();
+    let parent = source
+        .create_task(None, TaskKind::Project, "Parent")
+        .unwrap();
+    source.move_task(child, Some(parent), 0).unwrap();
+    source
+        .set_dates(
+            parent,
+            TaskDates {
+                due: Some(day(1)),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    source
+        .set_dates(
+            child,
+            TaskDates {
+                inherit: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    source
+        .set_recurrence(parent, Some(RecurrenceRule::Daily { every: 7 }))
+        .unwrap();
+    let mut replica = initial.clone();
+    for operation in source.record_diff_operations(&initial) {
+        replica.apply_remote_operation(&operation).unwrap();
+    }
+    let before = source.clone();
+    source.complete_task_at(parent, day(1)).unwrap();
+    assert_eq!(source.tasks[&child].dates.due, Some(day(8)));
+    for operation in source.record_diff_operations(&before) {
+        replica.apply_remote_operation(&operation).unwrap();
+    }
+    let copy = replica.task_by_uuid(source.tasks[&child].uuid).unwrap();
+    assert_eq!(copy.dates, source.tasks[&child].dates);
+    assert!(copy.dates.inherit);
+}
+
+#[test]
+fn batch_date_edits_keep_the_workspace_valid() {
+    let mut ws = Workspace::new();
+    let day = |day| NaiveDate::from_ymd_opt(2026, 5, day).unwrap();
+    let plain = ws.create_task(None, TaskKind::Task, "Plain").unwrap();
+    let weekly = ws.create_task(None, TaskKind::Task, "Weekly").unwrap();
+    for id in [plain, weekly] {
+        ws.set_dates(
+            id,
+            TaskDates {
+                start: Some(day(9)),
+                due: Some(day(10)),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    }
+    ws.set_recurrence(weekly, Some(RecurrenceRule::Daily { every: 7 }))
+        .unwrap();
+    ws.batch_shift_due_dates(&[plain, weekly], -5).unwrap();
+    ws.validate().unwrap();
+    assert_eq!(ws.tasks[&plain].dates.start, Some(day(5)));
+    ws.batch_set_start_date(&[plain, weekly], Some(day(12)))
+        .unwrap();
+    ws.validate().unwrap();
+    assert_eq!(ws.tasks[&weekly].dates.due, Some(day(12)));
+    // A calendar recurrence needs its due date, so nothing changes.
+    assert!(ws.batch_set_due_date(&[plain, weekly], None).is_err());
+    assert_eq!(ws.tasks[&plain].dates.due, Some(day(12)));
+}

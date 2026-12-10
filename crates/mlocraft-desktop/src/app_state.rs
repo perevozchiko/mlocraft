@@ -290,7 +290,7 @@ impl DesktopApp {
             template_new_date_draft: String::new(),
             calendar_year: today.year(),
             calendar_month: today.month(),
-            inherit_parent_dates: true,
+            inherit_parent_dates: false,
             lead_time_preset: "0".to_owned(),
             use_time: false,
             lock_period: false,

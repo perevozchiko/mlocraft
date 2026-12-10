@@ -149,3 +149,5 @@
 "OK" = "ОК";
 "Start time" = "Время начала";
 "Due time" = "Время срока";
+"Inherit dates from parent" = "Наследовать даты родителя";
+"The dates follow the nearest parent that has them." = "Даты берутся у ближайшего родителя, у которого они есть.";

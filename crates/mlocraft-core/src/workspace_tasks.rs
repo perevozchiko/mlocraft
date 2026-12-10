@@ -424,6 +424,7 @@ impl Workspace {
         if status != TaskStatus::Completed {
             task.dates.completed = None;
         }
+        self.refresh_inherited_dates(id);
         Ok(())
     }
 
@@ -445,8 +446,9 @@ impl Workspace {
         let task = self.task_mut(id)?;
         task.status = status;
         task.dates.completed = (status == TaskStatus::Completed).then_some(date);
+        self.refresh_inherited_dates(id);
         if status == TaskStatus::Completed {
-            if let Some(parent_id) = task.parent {
+            if let Some(parent_id) = self.task(id)?.parent {
                 self.check_parent_recurrence_trigger(parent_id, date)?;
             }
         }
@@ -454,6 +456,15 @@ impl Workspace {
     }
 
     pub fn set_dates(&mut self, id: TaskId, mut dates: TaskDates) -> Result<(), CoreError> {
+        let task = self.task(id)?;
+        // A recurring task has its own schedule.
+        dates.inherit &= task.recurrence.is_none();
+        if dates.inherit && task.status == TaskStatus::Active && task.parent.is_some() {
+            dates = TaskDates {
+                completed: dates.completed,
+                ..self.inherited_dates(id)
+            };
+        }
         // A time belongs to its date.
         dates.start_time = dates.start_time.filter(|_| dates.start.is_some());
         dates.due_time = dates.due_time.filter(|_| dates.due.is_some());
@@ -477,7 +488,60 @@ impl Workspace {
             }
         }
         task.dates = dates;
+        self.refresh_inherited_dates(id);
         Ok(())
+    }
+
+    /// The dates of the nearest ancestors that have a start and a due date.
+    fn inherited_dates(&self, id: TaskId) -> TaskDates {
+        let mut dates = TaskDates {
+            inherit: true,
+            ..Default::default()
+        };
+        let mut next = self.tasks.get(&id).and_then(|task| task.parent);
+        while let Some(task) = next.and_then(|id| self.tasks.get(&id)) {
+            if dates.start.is_none() {
+                (dates.start, dates.start_time) = (task.dates.start, task.dates.start_time);
+            }
+            if dates.due.is_none() {
+                (dates.due, dates.due_time) = (task.dates.due, task.dates.due_time);
+            }
+            next = task.parent;
+        }
+        // Dates of different ancestors may contradict each other.
+        if dates
+            .start
+            .zip(dates.due)
+            .is_some_and(|(start, due)| start > due)
+        {
+            (dates.start, dates.start_time) = (dates.due, dates.due_time);
+        }
+        dates
+    }
+
+    /// Updates the active tasks of a branch that inherit their dates.
+    pub(super) fn refresh_inherited_dates(&mut self, root: TaskId) {
+        let mut pending = vec![root];
+        while let Some(id) = pending.pop() {
+            let Some(task) = self.tasks.get(&id) else {
+                continue;
+            };
+            // Children come after their parent, whose dates they may inherit.
+            pending.extend(&task.children);
+            if task.dates.inherit
+                && task.status == TaskStatus::Active
+                && task.recurrence.is_none()
+                && task.parent.is_some()
+            {
+                let dates = TaskDates {
+                    completed: task.dates.completed,
+                    ..self.inherited_dates(id)
+                };
+                if let Some(task) = self.tasks.get_mut(&id) {
+                    task.dates = dates;
+                }
+            }
+        }
     }
 
     /// Enables or changes repetition for an active task or project with default options.
@@ -529,6 +593,7 @@ impl Workspace {
             } else {
                 None
             };
+            task.dates.inherit = false;
             task.recurrence = Some(Recurrence {
                 rule,
                 anchor,
@@ -558,7 +623,9 @@ impl Workspace {
                 ));
             }
         }
-        self.task_mut(id)?.recurrence = recurrence;
+        let task = self.task_mut(id)?;
+        task.dates.inherit &= recurrence.is_none();
+        task.recurrence = recurrence;
         Ok(())
     }
 

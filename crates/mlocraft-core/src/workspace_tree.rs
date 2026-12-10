@@ -20,6 +20,7 @@ impl Workspace {
         let siblings = self.siblings_mut(new_parent);
         siblings.insert(index.min(siblings.len()), id);
         self.task_mut(id)?.parent = new_parent;
+        self.refresh_inherited_dates(id);
         Ok(())
     }
 
@@ -312,6 +313,7 @@ impl Workspace {
             .position(|&child| child == id)
             .expect("original task in siblings");
         siblings.insert(orig_idx + 1, root_clone_id);
+        self.refresh_inherited_dates(root_clone_id);
 
         Ok(root_clone_id)
     }
@@ -447,6 +449,9 @@ impl Workspace {
         let siblings = self.siblings_mut(parent);
         let index = index.min(siblings.len());
         siblings.splice(index..index, new_roots.iter().copied());
+        for &root in &new_roots {
+            self.refresh_inherited_dates(root);
+        }
         Ok(new_roots)
     }
 
@@ -548,6 +553,8 @@ impl Workspace {
                     start: new_start,
                     due: new_due,
                     completed: None,
+                    // The copy has the dates it was given.
+                    inherit: old_task.dates.inherit && old_id != source_id,
                     ..old_task.dates
                 },
                 contexts: old_task.contexts,
@@ -584,6 +591,7 @@ impl Workspace {
             .position(|&child| child == source_id)
             .expect("source task in siblings");
         siblings.insert(orig_idx + 1, root_clone_id);
+        self.refresh_inherited_dates(root_clone_id);
 
         Ok(root_clone_id)
     }
@@ -766,19 +774,12 @@ impl Workspace {
         ids: &[TaskId],
         due: Option<NaiveDate>,
     ) -> Result<(), CoreError> {
-        for &id in ids {
-            if let Some(task) = self.tasks.get_mut(&id) {
-                task.dates.due = due;
-                task.dates.due_time = task.dates.due_time.filter(|_| due.is_some());
-                if let (Some(s), Some(d)) = (task.dates.start, due) {
-                    if s > d {
-                        task.dates.start = Some(d);
-                    }
-                }
-                task.modified_at = Some(chrono::Utc::now().naive_utc());
+        self.batch_edit_dates(ids, |dates| {
+            dates.due = due;
+            if let Some(due) = due {
+                dates.start = dates.start.map(|start| start.min(due));
             }
-        }
-        Ok(())
+        })
     }
 
     pub fn batch_set_start_date(
@@ -786,31 +787,45 @@ impl Workspace {
         ids: &[TaskId],
         start: Option<NaiveDate>,
     ) -> Result<(), CoreError> {
-        for &id in ids {
-            if let Some(task) = self.tasks.get_mut(&id) {
-                task.dates.start = start;
-                task.dates.start_time = task.dates.start_time.filter(|_| start.is_some());
-                if let (Some(s), Some(d)) = (start, task.dates.due) {
-                    if s > d {
-                        task.dates.due = Some(s);
-                    }
-                }
-                task.modified_at = Some(chrono::Utc::now().naive_utc());
+        self.batch_edit_dates(ids, |dates| {
+            dates.start = start;
+            if let Some(start) = start {
+                dates.due = dates.due.map(|due| due.max(start));
             }
-        }
-        Ok(())
+        })
     }
 
     pub fn batch_shift_due_dates(&mut self, ids: &[TaskId], days: i64) -> Result<(), CoreError> {
         let delta = chrono::Duration::days(days);
+        self.batch_edit_dates(ids, |dates| {
+            if let Some(due) = dates.due.and_then(|due| due.checked_add_signed(delta)) {
+                dates.due = Some(due);
+                dates.start = dates.start.map(|start| start.min(due));
+            }
+        })
+    }
+
+    /// Edits the dates of all the tasks, or of none if one of them cannot have the
+    /// new dates. A task whose dates change stops inheriting them.
+    fn batch_edit_dates(
+        &mut self,
+        ids: &[TaskId],
+        edit: impl Fn(&mut TaskDates),
+    ) -> Result<(), CoreError> {
+        let mut proposed = self.clone();
         for &id in ids {
-            if let Some(task) = self.tasks.get_mut(&id) {
-                if let Some(cur) = task.dates.due {
-                    task.dates.due = Some(cur + delta);
-                    task.modified_at = Some(chrono::Utc::now().naive_utc());
-                }
+            let Some(task) = proposed.tasks.get(&id) else {
+                continue;
+            };
+            let mut dates = task.dates;
+            edit(&mut dates);
+            if dates != task.dates {
+                dates.inherit = false;
+                proposed.set_dates(id, dates)?;
+                proposed.task_mut(id)?.modified_at = Some(chrono::Utc::now().naive_utc());
             }
         }
+        *self = proposed;
         Ok(())
     }
 

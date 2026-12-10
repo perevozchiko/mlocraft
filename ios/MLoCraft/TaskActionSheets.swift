@@ -128,6 +128,7 @@ struct StartAndDueSheet: View {
     @State private var hasDue: Bool
     @State private var dueDate: Date
     @State private var hasDueTime: Bool
+    @State private var inheritDates: Bool
     @State private var lockPeriod: Bool = false
     private let green = Color(red: 0.35, green: 0.64, blue: 0.15)
 
@@ -137,6 +138,8 @@ struct StartAndDueSheet: View {
         let d = task.dueMoment ?? .now
         _hasStartTime = State(initialValue: task.startTime != nil)
         _hasDueTime = State(initialValue: task.dueTime != nil)
+        // A task at the top level has no dates to inherit.
+        _inheritDates = State(initialValue: task.inheritDates && task.parent != nil)
         _hasStart = State(initialValue: task.startDate != nil)
         _startDate = State(initialValue: s)
         _hasDue = State(initialValue: task.dueDate != nil)
@@ -166,43 +169,15 @@ struct StartAndDueSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                let inherited = task.inheritedDates(in: store.snapshot.tasks)
-                if inherited.start != nil || inherited.due != nil {
+                if task.parent != nil && task.recurrence == nil {
                     Section {
-                        Button("Copy ancestor dates") {
-                            lockPeriod = false
-                            if let start = inherited.start { hasStart = true; startDate = start }
-                            if let due = inherited.due { hasDue = true; dueDate = due }
-                        }
-                        .accessibilityIdentifier("copyAncestorDates")
+                        Toggle("Inherit dates from parent", isOn: $inheritDates)
+                            .accessibilityIdentifier("inheritDatesToggle")
                     } footer: {
-                        Text("Copies available dates once; later ancestor edits do not change this task.")
+                        if inheritDates { Text("The dates follow the nearest parent that has them.") }
                     }
                 }
-                if hasStart && hasDue {
-                    Section {
-                        Toggle("Lock period", isOn: $lockPeriod)
-                            .accessibilityIdentifier("lockPeriodToggle")
-                    }
-                }
-                Section("Start") {
-                    Toggle("Has start date", isOn: $hasStart)
-                    if hasStart {
-                        Toggle("Start time", isOn: $hasStartTime)
-                            .accessibilityIdentifier("startTimeToggle")
-                        DatePicker("Start", selection: startDateBinding, displayedComponents: hasStartTime ? [.date, .hourAndMinute] : .date)
-                            .datePickerStyle(.graphical)
-                    }
-                }
-                Section("Due") {
-                    Toggle("Has due date", isOn: $hasDue)
-                    if hasDue {
-                        Toggle("Due time", isOn: $hasDueTime)
-                            .accessibilityIdentifier("dueTimeToggle")
-                        DatePicker("Due", selection: dueDateBinding, displayedComponents: hasDueTime ? [.date, .hourAndMinute] : .date)
-                            .datePickerStyle(.graphical)
-                    }
-                }
+                if !inheritDates { dateSections }
             }
             .navigationTitle("Start and Due")
             .navigationBarTitleDisplayMode(.inline)
@@ -217,6 +192,7 @@ struct StartAndDueSheet: View {
                                         due: hasDue ? dueDate : nil,
                                         startTime: .init(startDate, isOn: hasStartTime),
                                         dueTime: .init(dueDate, isOn: hasDueTime),
+                                        inheritDates: inheritDates,
                                         contexts: Set(task.contexts), flag: task.flag) {
                             dismiss()
                         }
@@ -224,6 +200,46 @@ struct StartAndDueSheet: View {
                     .foregroundStyle(green)
                     .fontWeight(.semibold)
                 }
+            }
+        }
+    }
+
+    @ViewBuilder private var dateSections: some View {
+        let inherited = task.inheritedDates(in: store.snapshot.tasks)
+        if inherited.start != nil || inherited.due != nil {
+            Section {
+                Button("Copy ancestor dates") {
+                    lockPeriod = false
+                    if let start = inherited.start { hasStart = true; startDate = start }
+                    if let due = inherited.due { hasDue = true; dueDate = due }
+                }
+                .accessibilityIdentifier("copyAncestorDates")
+            } footer: {
+                Text("Copies available dates once; later ancestor edits do not change this task.")
+            }
+        }
+        if hasStart && hasDue {
+            Section {
+                Toggle("Lock period", isOn: $lockPeriod)
+                    .accessibilityIdentifier("lockPeriodToggle")
+            }
+        }
+        Section("Start") {
+            Toggle("Has start date", isOn: $hasStart)
+            if hasStart {
+                Toggle("Start time", isOn: $hasStartTime)
+                    .accessibilityIdentifier("startTimeToggle")
+                DatePicker("Start", selection: startDateBinding, displayedComponents: hasStartTime ? [.date, .hourAndMinute] : .date)
+                    .datePickerStyle(.graphical)
+            }
+        }
+        Section("Due") {
+            Toggle("Has due date", isOn: $hasDue)
+            if hasDue {
+                Toggle("Due time", isOn: $hasDueTime)
+                    .accessibilityIdentifier("dueTimeToggle")
+                DatePicker("Due", selection: dueDateBinding, displayedComponents: hasDueTime ? [.date, .hourAndMinute] : .date)
+                    .datePickerStyle(.graphical)
             }
         }
     }

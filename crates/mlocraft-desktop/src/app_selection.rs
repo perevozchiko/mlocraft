@@ -183,6 +183,7 @@ impl DesktopApp {
                 ),
             };
             let (start_time, due_time) = (task.dates.start_time, task.dates.due_time);
+            self.inherit_parent_dates = task.dates.inherit;
             self.use_time = start_time.is_some() || due_time.is_some();
             let hour_and_minute = |time: Option<NaiveTime>, default| {
                 time.map_or(default, |time| (time.hour() as u8, time.minute() as u8))
@@ -467,6 +468,7 @@ impl DesktopApp {
     pub(super) fn refresh_due_draft(&mut self, id: TaskId) {
         if self.selected == Some(id) {
             if let Some(task) = self.workspace.tasks.get(&id) {
+                self.inherit_parent_dates = task.dates.inherit;
                 self.due_draft = task
                     .dates
                     .due
@@ -500,6 +502,7 @@ impl DesktopApp {
             let updated = TaskDates {
                 start: adjusted_start,
                 due: adjusted_due,
+                inherit: false,
                 ..task.dates
             };
             match self.workspace.set_dates(id, updated) {
@@ -509,6 +512,24 @@ impl DesktopApp {
                 }
                 Err(error) => self.notice = Some(format!("Could not change dates: {error}")),
             }
+        }
+    }
+
+    /// Starts or stops taking the dates of a task from its ancestors.
+    pub(super) fn update_date_inheritance(&mut self, id: TaskId) {
+        let Some(task) = self.workspace.tasks.get(&id) else {
+            return;
+        };
+        let updated = TaskDates {
+            inherit: self.inherit_parent_dates,
+            ..task.dates
+        };
+        match self.workspace.set_dates(id, updated) {
+            Ok(()) => {
+                self.refresh_due_draft(id);
+                self.mark_dirty();
+            }
+            Err(error) => self.notice = Some(format!("Could not inherit dates: {error}")),
         }
     }
 
@@ -523,10 +544,14 @@ impl DesktopApp {
         let updated = TaskDates {
             start_time: time(self.start_time_hour, self.start_time_min),
             due_time: time(self.due_time_hour, self.due_time_min),
+            inherit: false,
             ..task.dates
         };
         match self.workspace.set_dates(id, updated) {
-            Ok(()) => self.mark_dirty(),
+            Ok(()) => {
+                self.refresh_due_draft(id);
+                self.mark_dirty();
+            }
             Err(error) => self.notice = Some(format!("Could not change times: {error}")),
         }
     }

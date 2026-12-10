@@ -364,6 +364,9 @@ impl Workspace {
             SubtaskResetMode::None => {}
         }
 
+        // Inherited dates follow the new occurrence.
+        self.refresh_inherited_dates(id);
+
         // If this recurring task has a parent with trigger, check it
         let parent_id = self.task(id)?.parent;
         if let Some(pid) = parent_id {

@@ -92,6 +92,8 @@ struct TaskItem: Decodable, Identifiable {
     let due: String?
     let startTime: String?
     let dueTime: String?
+    /// The dates follow the nearest ancestors that have them.
+    let inheritDates: Bool
     let contexts: [UInt64]
     let flag: UInt64?
     let starred: Bool
@@ -121,6 +123,7 @@ struct TaskItem: Decodable, Identifiable {
         case importance, urgency, progress
         case startTime = "start_time"
         case dueTime = "due_time"
+        case inheritDates = "inherit_dates"
         case reminderAt = "reminder_at"
         case createdAt = "created_at"
         case modifiedAt = "modified_at"
@@ -151,6 +154,7 @@ struct TaskItem: Decodable, Identifiable {
         due = try container.decodeIfPresent(String.self, forKey: .due)
         startTime = try container.decodeIfPresent(String.self, forKey: .startTime)
         dueTime = try container.decodeIfPresent(String.self, forKey: .dueTime)
+        inheritDates = try container.decodeIfPresent(Bool.self, forKey: .inheritDates) ?? false
         contexts = try container.decodeIfPresent([UInt64].self, forKey: .contexts) ?? []
         flag = try container.decodeIfPresent(UInt64.self, forKey: .flag)
         starred = try container.decodeIfPresent(Bool.self, forKey: .starred) ?? false
