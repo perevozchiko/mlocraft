@@ -99,7 +99,7 @@ jobs:
 
   ios:
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v6
       - name: Install pinned Rust toolchain
@@ -116,14 +116,21 @@ jobs:
           udid="$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS-")) | .value[] | select(.name | startswith("iPhone"))] | last | .udid // empty')"
           test -n "$udid"
           echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
-      - name: Build the app and run the unit tests
+      - name: Build the app and run the unit and UI tests
         run: |
-          set -o pipefail
+          status=0
           xcodebuild -project ios/MLoCraft.xcodeproj -scheme MLoCraft \
             -destination "platform=iOS Simulator,id=$SIMULATOR" \
             -derivedDataPath "$RUNNER_TEMP/derived" -resultBundlePath "$RUNNER_TEMP/ios.xcresult" \
-            -only-testing:MLoCraftTests ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO \
-            test | grep -vE '^    /|^builtin-|^$'
+            -parallel-testing-enabled NO ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO \
+            test > "$RUNNER_TEMP/ios.log" 2>&1 || status=$?
+          grep -E '^Test Case .*(passed|failed|skipped)|Executed ' "$RUNNER_TEMP/ios.log" || true
+          if [ "$status" -ne 0 ]; then
+            # Show the reason on the run page: the log is long.
+            grep -E '(: |^)(fatal )?error: |^Test Case .* failed' "$RUNNER_TEMP/ios.log" | sort -u | head -9 | sed 's/^/::error::/' || true
+            tail -60 "$RUNNER_TEMP/ios.log"
+          fi
+          exit "$status"
       - name: Upload test results
         if: failure()
         uses: actions/upload-artifact@v4
