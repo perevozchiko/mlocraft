@@ -2,10 +2,10 @@
 use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
 use mlocraft_core::{
     ActionBlocker, ActionQueryMode, ArchiveOptions, ArchiveScope, ContextId, DependencyMode,
-    DependencyRule, DropPosition, FlagId, GoalKind, InvalidDatePolicy, OperationRecord,
-    ProjectMode, Recurrence, RecurrenceEnd, RecurrenceRule, RecurrenceTrigger, SubtaskResetMode,
-    TaskDates, TaskId, TaskKind, UndoHistory, Uuid, ViewFilter, ViewGroup, ViewId, WeekdaySet,
-    Workspace, FILE_VERSION,
+    DependencyRule, DropPosition, FlagId, FormattingRule, GoalKind, InvalidDatePolicy,
+    OperationRecord, ProjectMode, Recurrence, RecurrenceEnd, RecurrenceRule, RecurrenceTrigger,
+    SubtaskResetMode, TaskDates, TaskId, TaskKind, TaskTextStyle, UndoHistory, Uuid, ViewFilter,
+    ViewGroup, ViewId, WeekdaySet, Workspace, FILE_VERSION,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -148,6 +148,9 @@ struct TaskDTO<'a> {
     start_time: Option<NaiveTime>,
     due_time: Option<NaiveTime>,
     inherit_dates: bool,
+    /// The text style of the formatting rules that match the task.
+    #[serde(skip_serializing_if = "TaskTextStyle::is_empty")]
+    style: TaskTextStyle,
     contexts: &'a BTreeSet<ContextId>,
     flag: Option<FlagId>,
     starred: bool,
@@ -211,6 +214,7 @@ struct Snapshot<'a> {
     active_actions: Vec<TaskId>,
     pending_reviews: Vec<TaskId>,
     views: Vec<ViewDTO<'a>>,
+    formatting_rules: &'a [FormattingRule],
     contexts: Vec<ContextDTO<'a>>,
     flags: Vec<FlagDTO<'a>>,
 }

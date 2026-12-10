@@ -557,6 +557,20 @@ final class WorkspaceStore: ObservableObject {
         perform { mlocraft_delete_saved_view($0, id, $1) }
     }
 
+    /// Saves all the formatting rules in their order.
+    @discardableResult
+    func saveFormattingRules(_ rules: [FormattingRule]) -> Bool {
+        do {
+            let json = String(decoding: try JSONEncoder().encode(rules), as: UTF8.self)
+            return perform { handle, error in
+                json.withCString { mlocraft_set_formatting_rules(handle, $0, error) }
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+            return false
+        }
+    }
+
     @discardableResult
     func emptyTrash() -> UInt64 {
         var count: UInt64 = 0

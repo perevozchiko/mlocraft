@@ -44,5 +44,5 @@ fn every_exported_function_runs_inside_guard() {
             );
         }
     }
-    assert_eq!(exported, 45);
+    assert_eq!(exported, 46);
 }

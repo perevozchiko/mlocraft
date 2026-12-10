@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 enum TaskKind: String, Codable, CaseIterable {
     case task, project, folder
@@ -94,6 +95,8 @@ struct TaskItem: Decodable, Identifiable {
     let dueTime: String?
     /// The dates follow the nearest ancestors that have them.
     let inheritDates: Bool
+    /// How the formatting rules style the title.
+    let style: TaskTextStyle
     let contexts: [UInt64]
     let flag: UInt64?
     let starred: Bool
@@ -124,6 +127,7 @@ struct TaskItem: Decodable, Identifiable {
         case startTime = "start_time"
         case dueTime = "due_time"
         case inheritDates = "inherit_dates"
+        case style
         case reminderAt = "reminder_at"
         case createdAt = "created_at"
         case modifiedAt = "modified_at"
@@ -155,6 +159,7 @@ struct TaskItem: Decodable, Identifiable {
         startTime = try container.decodeIfPresent(String.self, forKey: .startTime)
         dueTime = try container.decodeIfPresent(String.self, forKey: .dueTime)
         inheritDates = try container.decodeIfPresent(Bool.self, forKey: .inheritDates) ?? false
+        style = try container.decodeIfPresent(TaskTextStyle.self, forKey: .style) ?? TaskTextStyle()
         contexts = try container.decodeIfPresent([UInt64].self, forKey: .contexts) ?? []
         flag = try container.decodeIfPresent(UInt64.self, forKey: .flag)
         starred = try container.decodeIfPresent(Bool.self, forKey: .starred) ?? false
@@ -278,6 +283,53 @@ struct FlagItem: Decodable, Identifiable {
     let name: String
     let color: String
     let hidden: Bool
+}
+
+/// The core's `TaskTextStyle`.
+struct TaskTextStyle: Codable, Equatable {
+    var bold = false
+    var italic = false
+    var strikethrough = false
+    var colorRGB: [UInt8]?
+
+    enum CodingKeys: String, CodingKey {
+        case bold, italic, strikethrough
+        case colorRGB = "color_rgb"
+    }
+
+    var color: Color? {
+        guard let colorRGB, colorRGB.count == 3 else { return nil }
+        return Color(red: Double(colorRGB[0]) / 255, green: Double(colorRGB[1]) / 255, blue: Double(colorRGB[2]) / 255)
+    }
+}
+
+/// The core's `FormattingCondition`. Parts that are nil match every task.
+struct FormattingCondition: Codable, Equatable {
+    var due: String?
+    var status: String?
+    var kind: String?
+    var flag: UInt64?
+    var context: UInt64?
+    var starred: Bool?
+    var minImportance: Int32?
+    var minUrgency: Int32?
+    var titleContains: String?
+
+    enum CodingKeys: String, CodingKey {
+        case due, status, kind, flag, context, starred
+        case minImportance = "min_importance"
+        case minUrgency = "min_urgency"
+        case titleContains = "title_contains"
+    }
+}
+
+/// The core's `FormattingRule`. The ID 0 is a rule that is not saved yet.
+struct FormattingRule: Codable, Equatable, Identifiable {
+    var id: UInt64 = 0
+    var name = ""
+    var enabled = true
+    var condition = FormattingCondition()
+    var style = TaskTextStyle()
 }
 
 /// The core's `ViewFilter`. Choices are the core's JSON names.
@@ -415,11 +467,13 @@ struct WorkspaceSnapshot: Decodable {
     let views: [SavedView]
     let contexts: [ContextItem]
     let flags: [FlagItem]
+    var formattingRules: [FormattingRule]? = nil
     enum CodingKeys: String, CodingKey {
         case tasks, roots, inbox, views, contexts, flags
         case inboxTasks = "inbox_tasks"
         case activeActions = "active_actions"
         case pendingReviews = "pending_reviews"
+        case formattingRules = "formatting_rules"
     }
     static let empty = WorkspaceSnapshot(tasks: [], roots: [], inbox: nil, inboxTasks: [], activeActions: [], pendingReviews: nil, views: [], contexts: [], flags: [])
     var byID: [UInt64: TaskItem] { Dictionary(uniqueKeysWithValues: tasks.map { ($0.id, $0) }) }

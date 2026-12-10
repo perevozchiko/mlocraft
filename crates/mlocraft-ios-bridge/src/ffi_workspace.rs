@@ -93,6 +93,7 @@ pub unsafe extern "C" fn mlocraft_snapshot(
                         start_time: task.dates.start_time,
                         due_time: task.dates.due_time,
                         inherit_dates: task.dates.inherit,
+                        style: ws.evaluate_task_style(task.id, today),
                         contexts: &task.contexts,
                         flag: task.flag,
                         starred: task.starred,
@@ -176,6 +177,7 @@ pub unsafe extern "C" fn mlocraft_snapshot(
                 active_actions: ws.query_actions(ActionQueryMode::Active, today),
                 pending_reviews: ws.pending_reviews(today),
                 views: views?,
+                formatting_rules: ws.formatting_rules(),
                 contexts: ws
                     .contexts
                     .values()

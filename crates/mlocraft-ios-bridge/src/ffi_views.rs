@@ -544,6 +544,32 @@ pub unsafe extern "C" fn mlocraft_delete_saved_view(
     })
 }
 
+/// Replaces the formatting rules with a JSON list of them. A rule with the ID 0 is new.
+///
+/// # Safety
+/// The handle is exclusively accessed; `json` is a valid UTF-8 C string; error pointer is writable or null.
+#[no_mangle]
+pub unsafe extern "C" fn mlocraft_set_formatting_rules(
+    handle: *mut Handle,
+    json: *const c_char,
+    out_error: *mut *mut c_char,
+) -> bool {
+    guard(false, out_error, || {
+        let rules: Vec<FormattingRule> = match input(json)
+            .and_then(|value| serde_json::from_str(&value).map_err(|e| e.to_string()))
+        {
+            Ok(rules) => rules,
+            Err(message) => {
+                error(out_error, &message);
+                return false;
+            }
+        };
+        apply(handle, out_error, |ws| {
+            ws.set_formatting_rules(rules).map_err(|e| e.to_string())
+        })
+    })
+}
+
 /// # Safety
 /// The handle is exclusively accessed; `out_count` is writable or null; error pointer is writable or null.
 #[no_mangle]

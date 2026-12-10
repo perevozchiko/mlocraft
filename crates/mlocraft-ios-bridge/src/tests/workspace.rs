@@ -448,6 +448,78 @@ fn reordering_or_renaming_views_preserves_hidden_filter_and_hotkey() {
 }
 
 #[test]
+fn formatting_rules_are_edited_as_a_list_and_style_the_tasks() {
+    let path = std::env::temp_dir().join(format!("mlocraft-format-{}.json", Uuid::new_v4()));
+    let mut workspace = Workspace::new();
+    let id = workspace
+        .create_task(None, TaskKind::Task, "Call Anna")
+        .unwrap();
+    workspace.save_json(&path).unwrap();
+    let mut handle = Handle {
+        path: path.clone(),
+        workspace,
+        history: UndoHistory::default(),
+    };
+    let mut error = std::ptr::null_mut();
+    let mut set = |handle: &mut Handle, rules: &serde_json::Value| {
+        let json = CString::new(rules.to_string()).unwrap();
+        unsafe { mlocraft_set_formatting_rules(handle, json.as_ptr(), &mut error) }
+    };
+    let snapshot = |handle: &Handle| {
+        let mut error = std::ptr::null_mut();
+        let json = unsafe { mlocraft_snapshot(handle, 2026, 3, 1, &mut error) };
+        let value: serde_json::Value =
+            serde_json::from_str(unsafe { CStr::from_ptr(json) }.to_str().unwrap()).unwrap();
+        unsafe { mlocraft_string_free(json) };
+        value
+    };
+    assert!(set(
+        &mut handle,
+        &serde_json::json!([
+            {"id": 0, "name": "Calls", "enabled": true, "condition": {"title_contains": "call"},
+             "style": {"bold": true, "color_rgb": [1, 2, 3]}},
+            {"id": 0, "name": "Off", "enabled": false, "style": {"italic": true}}
+        ])
+    ));
+    let before = snapshot(&handle);
+    let rules = before["formatting_rules"].as_array().unwrap().clone();
+    assert_eq!(rules.len(), 2);
+    let task = |snapshot: &serde_json::Value| snapshot["tasks"][0].clone();
+    assert_eq!(task(&before)["id"], id.0);
+    assert_eq!(
+        task(&before)["style"],
+        serde_json::json!({"bold": true, "italic": false, "strikethrough": false, "color_rgb": [1, 2, 3]})
+    );
+    // Reordering keeps the rules; leaving one out removes it.
+    assert!(set(
+        &mut handle,
+        &serde_json::json!([rules[1].clone(), rules[0].clone()])
+    ));
+    assert_eq!(
+        snapshot(&handle)["formatting_rules"],
+        serde_json::json!([rules[1], rules[0]])
+    );
+    assert!(set(&mut handle, &serde_json::json!([rules[1]])));
+    assert_eq!(task(&snapshot(&handle)).get("style"), None);
+    // A wrong list changes nothing.
+    assert!(!set(&mut handle, &serde_json::json!([rules[1], rules[1]])));
+    assert!(!set(&mut handle, &serde_json::json!([rules[0]])));
+    assert!(!set(
+        &mut handle,
+        &serde_json::json!([{"id": 0, "name": " "}])
+    ));
+    assert_eq!(
+        snapshot(&handle)["formatting_rules"],
+        serde_json::json!([rules[1]])
+    );
+    if !error.is_null() {
+        unsafe { mlocraft_string_free(error) };
+    }
+    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_file(path.with_extension("json.bak"));
+}
+
+#[test]
 fn a_task_inherits_dates_until_it_is_given_its_own() {
     let path = std::env::temp_dir().join(format!("mlocraft-inherit-{}.json", Uuid::new_v4()));
     let mut workspace = Workspace::new();

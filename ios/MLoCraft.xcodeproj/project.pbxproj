@@ -45,6 +45,7 @@
 		A2000000000000000000002D /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000002D /* PrivacyInfo.xcprivacy */; };
 		C2000000000000000000002D /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000002D /* PrivacyInfo.xcprivacy */; };
 		A2000000000000000000002E /* SavedViewEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000002E /* SavedViewEditor.swift */; };
+		A2000000000000000000002F /* FormattingRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000002F /* FormattingRules.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -122,6 +123,7 @@
 		A1000000000000000000002C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A1000000000000000000002D /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		A1000000000000000000002E /* SavedViewEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedViewEditor.swift; sourceTree = "<group>"; };
+		A1000000000000000000002F /* FormattingRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormattingRules.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -186,6 +188,7 @@
 				A1000000000000000000002C /* Assets.xcassets */,
 				A1000000000000000000002D /* PrivacyInfo.xcprivacy */,
 				A1000000000000000000002E /* SavedViewEditor.swift */,
+				A1000000000000000000002F /* FormattingRules.swift */,
 			);
 			path = MLoCraft;
 			sourceTree = "<group>";
@@ -406,6 +409,7 @@
 				A20000000000000000000012 /* WidgetViews.swift in Sources */,
 				A20000000000000000000013 /* SyncClient.swift in Sources */,
 				A2000000000000000000002E /* SavedViewEditor.swift in Sources */,
+				A2000000000000000000002F /* FormattingRules.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

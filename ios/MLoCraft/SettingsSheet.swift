@@ -175,6 +175,13 @@ struct SettingsSheet: View {
                     } label: {
                         Text("List appearance")
                     }
+
+                    NavigationLink {
+                        FormattingRulesView()
+                    } label: {
+                        Text("Formatting rules")
+                    }
+                    .accessibilityIdentifier("formattingRulesLink")
                 }
 
                 Section("DATA & MAINTENANCE") {

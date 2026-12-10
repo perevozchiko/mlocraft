@@ -35,6 +35,7 @@ bool mlocraft_trash(MLoCraftHandle *handle, uint64_t id, int32_t year, uint32_t 
 bool mlocraft_trash_many(MLoCraftHandle *handle, const uint64_t *ids, size_t count, int32_t year, uint32_t month, uint32_t day, char **out_error);
 bool mlocraft_save_view(MLoCraftHandle *handle, const char *json, uint64_t *out_id, char **out_error);
 bool mlocraft_delete_saved_view(MLoCraftHandle *handle, uint64_t id, char **out_error);
+bool mlocraft_set_formatting_rules(MLoCraftHandle *handle, const char *json, char **out_error);
 bool mlocraft_empty_trash(MLoCraftHandle *handle, uint64_t *out_count, char **out_error);
 bool mlocraft_archive_completed(MLoCraftHandle *handle, uint64_t *out_count, char **out_error);
 bool mlocraft_archive_preview(const MLoCraftHandle *handle, const char *options_json, uint64_t *out_count, char **out_error);

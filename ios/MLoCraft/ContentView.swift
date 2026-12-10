@@ -778,8 +778,10 @@ struct ContentView: View {
                                         .frame(width: 24)
                                 }
                                 Text(task.title).font(.system(size: rowTextSize))
-                                    .foregroundStyle(task.status == .completed ? .secondary : .primary)
-                                    .strikethrough(task.status == .completed)
+                                    .bold(task.style.bold)
+                                    .italic(task.style.italic)
+                                    .foregroundStyle(task.style.color ?? (task.status == .completed ? .secondary : .primary))
+                                    .strikethrough(task.status == .completed || task.style.strikethrough)
                                     .lineLimit(taskTitleMaxLines)
                             }
                             if notePreviewLines > 0, !task.notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {

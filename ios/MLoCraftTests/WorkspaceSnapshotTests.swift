@@ -1068,6 +1068,33 @@ final class WorkspaceSnapshotTests: XCTestCase {
     }
 
     @MainActor
+    func testFormattingRulesStyleTheTasksTheyMatch() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = WorkspaceStore(fileURL: folder.appendingPathComponent("workspace.json"))
+        let id = try XCTUnwrap(store.createTask(title: "Call Anna"))
+        var rule = FormattingRule()
+        rule.name = "Calls"
+        rule.condition.titleContains = "call"
+        rule.style.bold = true
+        rule.style.colorRGB = [1, 2, 3]
+
+        XCTAssertTrue(store.saveFormattingRules([rule]))
+        let saved = try XCTUnwrap(store.snapshot.formattingRules?.first)
+        XCTAssertNotEqual(saved.id, 0)
+        XCTAssertEqual(saved.condition, rule.condition)
+        XCTAssertEqual(store.snapshot.byID[id]?.style, rule.style)
+
+        var disabled = saved
+        disabled.enabled = false
+        XCTAssertTrue(store.saveFormattingRules([disabled]))
+        XCTAssertEqual(store.snapshot.byID[id]?.style, TaskTextStyle())
+        XCTAssertTrue(store.saveFormattingRules([]))
+        XCTAssertEqual(store.snapshot.formattingRules, [])
+    }
+
+    @MainActor
     func testTaskTimesAreSetKeptAndCleared() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

@@ -68,6 +68,33 @@ impl Workspace {
         Ok(())
     }
 
+    /// Replaces all the rules, in order. A rule with the ID 0 is new; the others must
+    /// exist. Rules that are left out are removed.
+    pub fn set_formatting_rules(&mut self, rules: Vec<FormattingRule>) -> Result<(), CoreError> {
+        let mut proposed = self.clone();
+        let mut result: Vec<FormattingRule> = Vec::with_capacity(rules.len());
+        for mut rule in rules {
+            if rule.id == FormattingRuleId(0) {
+                let id = proposed.add_formatting_rule(rule.name, rule.condition, rule.style)?;
+                let added = proposed.formatting_rule_mut(id)?;
+                added.enabled = rule.enabled;
+                result.push(added.clone());
+                continue;
+            }
+            if result.iter().any(|other| other.id == rule.id) {
+                return Err(CoreError::CorruptData(
+                    "a formatting rule is repeated".into(),
+                ));
+            }
+            rule.uuid = self.formatting_rule(rule.id)?.uuid;
+            rule.name = nonempty(rule.name)?;
+            result.push(rule);
+        }
+        proposed.formatting_rules = result;
+        *self = proposed;
+        Ok(())
+    }
+
     pub fn remove_formatting_rule(&mut self, id: FormattingRuleId) -> Result<(), CoreError> {
         let index = self
             .formatting_rules
